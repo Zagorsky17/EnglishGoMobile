@@ -1,0 +1,3 @@
+<resources>
+    <string name="webview_error">Не удалось запустить EnglishGo. Обновите Android System WebView и откройте приложение снова. Не удаляйте приложение и его данные.</string>
+</resources>

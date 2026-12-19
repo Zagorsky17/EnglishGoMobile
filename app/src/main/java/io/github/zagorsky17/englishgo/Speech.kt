@@ -1,6 +1,7 @@
 package io.github.zagorsky17.englishgo
 
 import android.content.Context
+import androidx.core.content.edit
 import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
@@ -25,15 +26,16 @@ internal class Speech(private val context: Context) {
         get() = prefs.getBoolean("online", false)
         set(value) {
             stop()
-            prefs.edit().putBoolean("online", value).apply()
+            prefs.edit { putBoolean("online", value) }
         }
 
     fun list(requested: String?, result: (JSONObject) -> Unit) {
+        val initializing = listener != null
         listener?.invoke(JSONObject())
         listener = result
         val selected = requested ?: prefs.getString("engine", "").orEmpty()
         if (tts != null && engine == selected && ready) return publish()
-        if (tts != null && engine == selected) return
+        if (tts != null && engine == selected && initializing) return
         if (requested != null && requested.isNotEmpty() && tts?.engines?.none { it.name == requested } != false) {
             publish()
             return
@@ -48,7 +50,7 @@ internal class Speech(private val context: Context) {
             handler.post {
                 if (token != generation) return@post
                 ready = status == TextToSpeech.SUCCESS
-                if (ready) prefs.edit().putString("engine", engine).apply()
+                if (ready) prefs.edit { putString("engine", engine) }
                 publish()
             }
         }, selected.ifEmpty { null })

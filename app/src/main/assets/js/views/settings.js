@@ -63,7 +63,7 @@
       var s = res.summary;
       // защита от случайного импорта старой копии поверх свежего прогресса
       var warnOld = [];
-      var fileDay = res.exportedAt ? res.exportedAt.slice(0, 10) : '';
+      var fileDay = res.exportedAt ? EG.util.dateKey(new Date(res.exportedAt)) : '';
       var lastActive = EG.state.meta.lastActiveDate || '';
       if (fileDay && lastActive && fileDay < lastActive) warnOld.push('Файл сохранён ' + new Date(res.exportedAt).toLocaleDateString('ru-RU') + ', а вы занимались позже — последние занятия будут потеряны.');
       if (s.answers < (EG.state.meta.totalAnswers || 0) && s.answers < 5000) warnOld.push('В файле меньше ответов (' + s.answers + '), чем сейчас (' + EG.state.meta.totalAnswers + ').');

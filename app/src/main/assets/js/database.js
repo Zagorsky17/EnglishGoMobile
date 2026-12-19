@@ -143,7 +143,7 @@
       return { id: r.id, best: num(r.best, 0), plays: num(r.plays, 0), lastScore: num(r.lastScore, 0), lastTs: num(r.lastTs, 0) };
     },
     chats: function (r) {
-      if (!isStr(r.id) || !isStr(r.contactId) || !Array.isArray(r.messages)) return null;
+      if (!isStr(r.id) || !isStr(r.contactId) || !Array.isArray(r.messages) || r.messages.length > 500 || r.messages.some(m => !m || typeof m.text !== 'string' || m.text.length > 1000 || !['me','them'].includes(m.from))) return null;
       var msgs = r.messages.filter(function (m) { return m && typeof m === 'object' && typeof m.text === 'string' && (m.from === 'me' || m.from === 'them'); })
         .slice(-500).map(function (m) {
           var out = { from: m.from, text: m.text.slice(0, 1000), ts: num(m.ts, 0) };
@@ -178,7 +178,7 @@
 
   function moduleRecord(name, r) {
     if (name.endsWith('Days')) {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(r.date)) return null;
+      if (typeof r.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(r.date)) return null;
       return { date:r.date, answers:r.answers, correct:r.correct, sessions:r.sessions };
     }
     if (!isStr(r.id)) return null;
@@ -215,11 +215,16 @@
     for (const name of v === 4 ? names : base) {
       let rows = raw[name];
       if (rows === undefined && ((v < 2 && ['games','chats'].includes(name)) || (v < 3 && name === 'words'))) rows = [];
+      if (Array.isArray(rows) && rows.length > (name === 'words' ? 10000 : name === 'chats' ? 500 : 15000))
+        return bad('Превышено допустимое число записей в разделе «' + name + '».');
       if (!Array.isArray(rows)) return bad('Отсутствует или повреждён раздел «' + name + '».');
       const ids = new Set();
       stores[name] = [];
       for (const r of rows) {
         if (!r || typeof r !== 'object' || Array.isArray(r)) return bad('Неверная запись в разделе «' + name + '».');
+        if (typeof r.date === 'string' && !Number.isFinite(Date.parse(r.date + 'T00:00:00Z'))) return bad('Некорректная дата.');
+        if (name === 'meta' && Array.isArray(r.value) && r.value.length > 2000) return bad('Слишком много избранных записей.');
+        if (name === 'chats' && r.messages && JSON.stringify(r).length > 500000) return bad('Слишком большая переписка.');
         const rec = base.includes(name) ? VALIDATORS[name](r) : moduleRecord(name, r);
         if (!rec) return bad('Повреждена запись в разделе «' + name + '».');
         if (extra.includes(name) && Object.entries(rec).some(([k,x]) =>
@@ -234,7 +239,7 @@
     if (obj.settings && (typeof obj.settings !== 'object' || Array.isArray(obj.settings))) return bad('Неверные настройки.');
     const settings = obj.settings ? EG.storage.sanitize(obj.settings) : null;
     if (settings) settings.onlineVoices = false;
-    return { ok:true, stores, settings, summary, warnings, exportedAt: typeof obj.exportedAt === 'string' ? obj.exportedAt : '' };
+    return { ok:true, stores, settings, summary, warnings, exportedAt: typeof obj.exportedAt === 'string' && Number.isFinite(Date.parse(obj.exportedAt)) ? obj.exportedAt : '' };
   }
 
   async function replace(data) {

@@ -1,6 +1,7 @@
 package io.github.zagorsky17.englishgo
 
 import android.content.Context
+import androidx.core.database.sqlite.transaction
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import org.json.JSONArray
@@ -53,8 +54,7 @@ internal class Progress(context: Context, name: String = "englishgo.db") :
 
     fun commit(cmd: JSONObject) {
         val db = writableDatabase
-        db.beginTransaction()
-        try {
+        db.transaction {
             when (cmd.getString("op")) {
                 "undo" -> {
                     check(read("hasUndo") == "true")
@@ -72,9 +72,6 @@ internal class Progress(context: Context, name: String = "englishgo.db") :
                 }
                 else -> error("Операция недоступна")
             }
-            db.setTransactionSuccessful()
-        } finally {
-            db.endTransaction()
         }
     }
 
