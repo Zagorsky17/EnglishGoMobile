@@ -1,0 +1,136 @@
+package io.github.zagorsky17.englishgo
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
+import org.json.JSONArray
+import org.json.JSONObject
+
+internal class Speech(private val context: Context) {
+    private val handler = Handler(Looper.getMainLooper())
+    private val prefs = context.getSharedPreferences("speech", Context.MODE_PRIVATE)
+    private var tts: TextToSpeech? = null
+    private var ready = false
+    private var generation = 0
+    private var serial = 0
+    private var pending: ((Boolean) -> Unit)? = null
+    private var listener: ((JSONObject) -> Unit)? = null
+    private var voices = emptyList<Voice>()
+    private var engine = ""
+    var online: Boolean
+        get() = prefs.getBoolean("online", false)
+        set(value) {
+            stop()
+            prefs.edit().putBoolean("online", value).apply()
+        }
+
+    fun list(requested: String?, result: (JSONObject) -> Unit) {
+        listener?.invoke(JSONObject())
+        listener = result
+        val selected = requested ?: prefs.getString("engine", "").orEmpty()
+        if (tts != null && engine == selected && ready) return publish()
+        if (tts != null && engine == selected) return
+        if (requested != null && requested.isNotEmpty() && tts?.engines?.none { it.name == requested } != false) {
+            publish()
+            return
+        }
+        stop()
+        tts?.shutdown()
+        voices = emptyList()
+        ready = false
+        engine = selected
+        val token = ++generation
+        tts = TextToSpeech(context, { status ->
+            handler.post {
+                if (token != generation) return@post
+                ready = status == TextToSpeech.SUCCESS
+                if (ready) prefs.edit().putString("engine", engine).apply()
+                publish()
+            }
+        }, selected.ifEmpty { null })
+        handler.postDelayed({ if (token == generation && !ready) publish() }, 5000)
+    }
+
+    private fun publish() {
+        val out = JSONArray()
+        val engines = JSONArray()
+        val service = tts
+        if (ready && service != null) {
+            service.engines.forEach {
+                engines.put(JSONObject().put("name", it.name).put("label", it.label))
+            }
+            voices = service.voices.orEmpty().filter {
+                it.locale.language == "en" && TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty()
+            }.sortedWith(compareBy<Voice>({ it.isNetworkConnectionRequired },
+                { when (it.locale.country) { "US" -> 0; "GB" -> 1; else -> 2 } }, { -it.quality }, { it.name }))
+            voices.forEach {
+                out.put(JSONObject().put("name", it.name).put("lang", it.locale.toLanguageTag())
+                    .put("localService", !it.isNetworkConnectionRequired))
+            }
+        }
+        listener?.invoke(JSONObject().put("voices", out).put("engines", engines)
+            .put("engine", engine).put("online", online))
+        listener = null
+    }
+
+    fun speak(data: JSONObject, result: (String) -> Unit) {
+        stop()
+        val service = tts
+        val text = data.getString("text")
+        if (!ready || service == null || text.isBlank() || text.length > 50000) return result("failed")
+        val allowed = voices.filter { !it.isNetworkConnectionRequired || online }
+        val primary = allowed.find { it.name == data.optString("voice") } ?: allowed.firstOrNull()
+            ?: return result("failed")
+        val local = allowed.filter { !it.isNetworkConnectionRequired && it != primary }
+        val backup = local.find { it.name == data.optString("backup") } ?: local.firstOrNull()
+        val chunks = text.chunked(minOf(TextToSpeech.getMaxSpeechInputLength(), 3000))
+        service.setSpeechRate(data.optDouble("rate", 1.0).toFloat().coerceIn(0.5f, 1.5f))
+        fun play(voice: Voice, index: Int) {
+            val token = (++serial).toString()
+            fun complete(id: String?, success: Boolean) {
+                handler.post { if (id == serial.toString()) pending?.invoke(success) }
+            }
+            pending = { success ->
+                pending = null
+                ++serial
+                when {
+                    !success && voice == primary && backup != null -> play(backup, index)
+                    !success -> { service.stop(); result("failed") }
+                    index < chunks.lastIndex -> play(voice, index + 1)
+                    else -> result(if (voice == primary) "ok" else "backup")
+                }
+            }
+            service.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(id: String?) = Unit
+                override fun onDone(id: String?) = complete(id, true)
+                @Deprecated("Android TTS")
+                override fun onError(id: String?) = complete(id, false)
+            })
+            if (service.setVoice(voice) != TextToSpeech.SUCCESS ||
+                service.speak(chunks[index], TextToSpeech.QUEUE_FLUSH, null, token) != TextToSpeech.SUCCESS) {
+                complete(token, false)
+            } else {
+                handler.postDelayed({ complete(token, false) }, 10000L + chunks[index].length * 220L)
+            }
+        }
+        play(primary, 0)
+    }
+
+    fun stop() {
+        serial++
+        pending = null
+        tts?.stop()
+    }
+
+    fun close() {
+        generation++
+        stop()
+        handler.removeCallbacksAndMessages(null)
+        listener = null
+        tts?.shutdown()
+        tts = null
+    }
+}
