@@ -26,6 +26,11 @@
       if (document.documentElement.scrollWidth > innerWidth + 1) errors.push(route + ' — ширина');
     }
 
+    await go('home');
+    for (const item of document.querySelectorAll('.nav-item, .bn-item')) {
+      if (item.clientWidth && (item.scrollHeight > item.clientHeight + 1 || item.scrollWidth > item.clientWidth + 1))
+        errors.push('Подпись не помещается — ' + item.innerText);
+    }
     // Воспроизводим отсутствие голосов и сбой TTS, не меняя настройки устройства.
     let voices = [];
     EG.mobile.call = (op, args) => {
