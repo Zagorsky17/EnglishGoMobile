@@ -51,7 +51,7 @@
   async function doImport() {
     try {
       const text = await EG.mobile.call('open');
-      if (!text) return;
+      if (text == null) return;
       const obj = JSON.parse(text);
       var res = EG.db.validateBackup(obj);
       if (!res.ok) {
@@ -149,16 +149,16 @@
           field('Синтезатор речи', engine),
           h('label', { class:'toggle' }, online, h('span', { class:'toggle-ui' }),
             h('span', { class:'toggle-text' }, 'Разрешить онлайн-голоса', h('span', { class:'muted small' },
-              'Синтезатор может передавать текст своему сервису. Набор голосов зависит от устройства.'))),
+              'Синтезатор может отправлять текст своему сервису. Голоса с пометкой «онлайн» появятся в списке, если их поддерживает выбранный синтезатор.'))),
           h('button', { class:'btn ghost sm', onclick: () => EG.mobile.call('voiceSettings') }, 'Настроить голоса Android'),
           voices.length ? h('div', null,
             field('Голос', voiceSelect, 'Используются голоса системы. Офлайн-голоса работают без интернета.'),
             field('Резервный офлайн-голос', reserve),
             field('Скорость речи', rate),
-            testVoice) :
+            EG.storage.get('speech') ? testVoice : null) :
             h('p', { class: 'notice warn small' }, icon('speaker'), hasOnline
               ? 'В системе есть только сетевые английские голоса. Включите «Разрешить онлайн-голоса» или установите офлайн-голос в настройках системы.'
-              : 'В системе нет английских голосов для озвучки. Задания на аудирование будут показывать фразу на несколько секунд.'))),
+              : 'Нажмите «Настроить голоса Android» и установите английский голос в настройках синтезатора. Пока голос недоступен, вместо озвучки в занятиях появится текст.'))),
       h('section', { class: 'card' },
         h('h3', { class: 'card-title' }, 'Резервное копирование'),
         h('p', { class:'muted' }, 'Прогресс и настройки хранятся на устройстве. Сохраните копию перед обновлением или удалением приложения.'),

@@ -15,7 +15,7 @@
     { id: 'ru-en', emoji: '🇷🇺 → 🇬🇧', title: 'Русский → English', desc: 'Видите русское слово — выберите английское из 4 вариантов.' },
     { id: 'en-ru', emoji: '🇬🇧 → 🇷🇺', title: 'English → русский', desc: 'Видите английское слово — выберите правильный перевод.' },
     { id: 'type', emoji: '⌨️', title: 'Написание', desc: 'Видите перевод — напишите слово по-английски. Самый продуктивный режим.' },
-    { id: 'listen', emoji: '🎧', title: 'На слух', desc: 'Слушаете слово — выбираете перевод. Нужен английский голос в системе.', speech: true }
+    { id: 'listen', emoji: '🎧', title: 'На слух', desc: 'Прослушайте слово и выберите перевод.', speech: true }
   ];
   function modeById(id) { return MODES.filter(function (m) { return m.id === id; })[0] || MODES[0]; }
 
@@ -94,6 +94,7 @@
   }
 
   /* ---------- свободная тренировка ---------- */
+  const setupVoice = 'Выберите английский голос в настройках. Для работы без сети установите офлайн-голос.';
   function freeTraining() {
     var level = EG.storage.get('wordLevel');
     var cur = WT().counts(level);
@@ -102,12 +103,13 @@
       return h('button', { type: 'button', class: l === level ? 'active' : '', onclick: function () { EG.storage.set('wordLevel', l); EG.router.refresh(); } },
         l ? l : 'Мой уровень', h('span', { class: 'seg-sub' }, c.learned + '/' + c.total));
     }));
-    var modes = h('div', { class: 'vocab-modes' }, MODES.filter(function (m) { return !m.speech || EG.ui.canSpeak(); }).map(function (m) {
-      return h('a', { class: 'game-card vocab-mode' + (EG.storage.get('wordMode') === m.id ? ' last' : ''), href: '#/vocab/play/' + m.id,
-        onclick: function () { EG.storage.set('wordMode', m.id); } },
+    var modes = h('div', { class: 'vocab-modes' }, MODES.map(function (m) {
+      const setup = m.speech && !EG.ui.canSpeak();
+      return h('a', { class: 'game-card vocab-mode' + (EG.storage.get('wordMode') === m.id ? ' last' : ''), href: setup ? '#/settings' : '#/vocab/play/' + m.id,
+        onclick: function () { if (!setup) EG.storage.set('wordMode', m.id); } },
         h('span', { class: 'vocab-mode-emoji' }, m.emoji),
         h('strong', null, m.title),
-        h('span', { class: 'muted small' }, m.desc));
+        h('span', { class: 'muted small' }, setup ? setupVoice : m.desc));
     }));
     return h('section', { class: 'card' },
       h('h3', { class: 'card-title' }, 'Свободная тренировка'),
@@ -219,7 +221,8 @@
         action(base + 'en-ru', '🇬🇧 → 🇷🇺', 'English → русский', 'Карточка: английское слово, варианты ответа на русском.'),
         action(base + 'ru-en', '🇷🇺 → 🇬🇧', 'Русский → English', 'Карточка: русское слово, варианты ответа на английском.'),
         action(base + 'type', '⌨️', 'Написание', 'Перевод → напишите слово по-английски.'),
-        EG.ui.canSpeak() ? action(base + 'listen', '🎧', 'На слух', 'Слушайте слово и выбирайте перевод.') : null),
+        EG.ui.canSpeak() ? action(base + 'listen', '🎧', 'На слух', 'Слушайте слово и выбирайте перевод.') :
+          action('#/settings', '🎧', 'На слух', setupVoice)),
       h('section', { class: 'card' },
         h('h3', { class: 'card-title' }, 'Слова блока'),
         h('div', { class: 'word-list' }, u.words.map(function (w) { return wordRow(w); }))),

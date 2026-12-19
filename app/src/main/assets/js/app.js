@@ -182,8 +182,7 @@
     });
 
     EG.bus.on('db-error', function () {
-      document.querySelector('.app').inert = true;
-      document.querySelector('.bottom-nav').inert = true;
+      document.querySelectorAll('.app, .bottom-nav, #modal-root, #more-sheet').forEach(el => { el.hidden = true; });
       showBanner('bad', 'Не удалось сохранить данные. Проверьте свободное место и откройте последнее сохранённое состояние.', [
         h('button', { class: 'btn primary', onclick: () => location.reload() }, 'Открыть заново')]);
     });

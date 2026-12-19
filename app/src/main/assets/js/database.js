@@ -34,6 +34,11 @@
   }
 
   function isStr(v) { return typeof v === 'string' && v.length > 0 && v.length < 500; }
+  function isDate(v) {
+    if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+    const date = new Date(v + 'T00:00:00Z');
+    return Number.isFinite(date.getTime()) && date.toISOString().startsWith(v);
+  }
   function isNum(v) { return typeof v === 'number' && isFinite(v); }
   function num(v, d) { return isNum(v) ? v : d; }
   function str(v, max) { return typeof v === 'string' ? v.slice(0, max) : ''; }
@@ -72,7 +77,7 @@
         return { en: p.en.trim(), ru: str(p.ru, 300), ask: str(p.ask, 300), askRu: str(p.askRu, 300), ts: num(p.ts, 0) };
       });
     }
-    if (t === 'date') return typeof value === 'string' && (value === '' || /^\d{4}-\d{2}-\d{2}$/.test(value)) ? value : undefined;
+    if (t === 'date') return value === '' || isDate(value) ? value : undefined;
     return typeof value === 'string' ? value.slice(0, 40) : undefined;
   }
 
@@ -127,7 +132,7 @@
       };
     },
     stats: function (r) {
-      if (typeof r.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(r.date)) return null;
+      if (!isDate(r.date)) return null;
       return {
         date: r.date, xp: num(r.xp, 0), reviews: num(r.reviews, 0), newItems: num(r.newItems, 0),
         correct: num(r.correct, 0), wrong: num(r.wrong, 0), minutes: num(r.minutes, 0), dialogues: num(r.dialogues, 0)
@@ -178,14 +183,14 @@
 
   function moduleRecord(name, r) {
     if (name.endsWith('Days')) {
-      if (typeof r.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(r.date)) return null;
+      if (!isDate(r.date)) return null;
       return { date:r.date, answers:r.answers, correct:r.correct, sessions:r.sessions };
     }
     if (!isStr(r.id)) return null;
     if (name === 'grammar') {
       if (!Array.isArray(r.recent) || !r.recent.every(n => n === 0 || n === 1) ||
           !r.mistakes || typeof r.mistakes !== 'object' || Array.isArray(r.mistakes) ||
-          !Object.values(r.mistakes).every(Number.isSafeInteger)) return null;
+          !Object.values(r.mistakes).every(n => Number.isSafeInteger(n) && n >= 0)) return null;
       return { id:r.id, seen:r.seen, quick:r.quick, attempts:r.attempts, correct:r.correct,
         lastTs:r.lastTs, mistakes:r.mistakes, recent:r.recent.slice(-10) };
     }
@@ -222,11 +227,12 @@
       stores[name] = [];
       for (const r of rows) {
         if (!r || typeof r !== 'object' || Array.isArray(r)) return bad('Неверная запись в разделе «' + name + '».');
-        if (typeof r.date === 'string' && !Number.isFinite(Date.parse(r.date + 'T00:00:00Z'))) return bad('Некорректная дата.');
         if (name === 'meta' && Array.isArray(r.value) && r.value.length > 2000) return bad('Слишком много избранных записей.');
         if (name === 'chats' && r.messages && JSON.stringify(r).length > 500000) return bad('Слишком большая переписка.');
         const rec = base.includes(name) ? VALIDATORS[name](r) : moduleRecord(name, r);
         if (!rec) return bad('Повреждена запись в разделе «' + name + '».');
+        if (Object.entries(rec).some(([key,x]) => typeof x === 'number' && key in r && !isNum(r[key])))
+          return bad('Некорректное число в разделе «' + name + '».');
         if (extra.includes(name) && Object.entries(rec).some(([k,x]) =>
             !['id','date','recent','mistakes'].includes(k) && (!Number.isSafeInteger(x) || x < 0))) return bad('Некорректная статистика занятия.');
         const key = name === 'meta' ? rec.key : name === 'mistakes' ? rec.itemId : rec.date || rec.id;
@@ -236,7 +242,7 @@
       }
       summary[name] = rows.length;
     }
-    if (obj.settings && (typeof obj.settings !== 'object' || Array.isArray(obj.settings))) return bad('Неверные настройки.');
+    if ('settings' in obj && (!obj.settings || typeof obj.settings !== 'object' || Array.isArray(obj.settings))) return bad('Неверные настройки.');
     const settings = obj.settings ? EG.storage.sanitize(obj.settings) : null;
     if (settings) settings.onlineVoices = false;
     return { ok:true, stores, settings, summary, warnings, exportedAt: typeof obj.exportedAt === 'string' && Number.isFinite(Date.parse(obj.exportedAt)) ? obj.exportedAt : '' };
