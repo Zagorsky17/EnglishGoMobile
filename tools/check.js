@@ -294,7 +294,9 @@ for(let v=1; v<=4; v++) {
   const result = EG.db.validateBackup({app:'EnglishGo',schemaVersion:v,stores,settings:{onlineVoices:true}});
   if (!result.ok || result.settings.onlineVoices || !result.stores.words || (v<4 && result.stores.grammar)) err('migration',v);
 }
-for (const bad of [{cards:[{}]}, {stats:[{date:'oops'}]}, {words:null},
+if (!EG.db.validateBackup({app:'EnglishGo',schemaVersion:4,stores:{...stores,stats:[{date:'2024-02-29',xp:10}]}}).ok) err('leap year');
+for (const bad of [{cards:[{}]}, {stats:[{date:'oops'}]}, {stats:[{date:'2026-02-29'}]},
+  {stats:[{date:'2026-02-28',xp:'x'}]}, {meta:[{key:'lastActiveDate',value:'2025-02-29'}]}, {words:null},
   {meta:[{key:'__proto__',value:1}]}, {gtDays:[{date:'2026-03-01',correct:'nan'}]},
   {games:[{id:'one'},{id:'one'}]}, {grammar:[{id:'fake'}]}]) {
   if (EG.db.validateBackup({app:'EnglishGo',schemaVersion:4,stores:{...stores,...bad}}).ok) err('invalid import',bad);

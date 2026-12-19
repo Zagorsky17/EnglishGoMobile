@@ -137,7 +137,7 @@
       requestAnimationFrame(function () {
         overlay.classList.add('show');
         var primary = box.querySelector('.btn.primary') || box.querySelector('.btn');
-        if (primary) primary.focus();
+        if (primary) primary.focus({ preventScroll: true });
       });
     });
   }
@@ -151,7 +151,7 @@
 
   let audio = { voices: [], engines: [], online: false };
   async function loadVoices(engine) {
-    const next = await EG.mobile.call('voices', { engine });
+    const next = await EG.mobile.call('voices', { engine }).catch(() => ({ voices:[], engines:[], online:false }));
     if (next.voices) audio = next;
   }
   function usableVoices() {
@@ -161,7 +161,7 @@
   function speak(text, onEnd, rate) {
     if (!canSpeak() || EG.mobile.paused) { if (onEnd) onEnd(false); return false; }
     EG.mobile.call('speak', { text, voice: EG.storage.get('voice'), backup: EG.storage.get('backupVoice'),
-      rate: rate || EG.storage.get('rate') }).then(status => {
+      rate: rate || EG.storage.get('rate') }).catch(() => 'failed').then(status => {
       if (status === 'cancel') return;
       if (status === 'backup') toast('Включён резервный голос');
       if (status === 'failed') {
