@@ -10,6 +10,8 @@ import android.os.Bundle
 import android.provider.Settings
 import android.webkit.*
 import android.widget.TextView
+import android.widget.FrameLayout
+import androidx.core.view.WindowCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.addCallback
 import androidx.activity.enableEdgeToEdge
@@ -98,6 +100,7 @@ class MainActivity : ComponentActivity() {
             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
                 page = null
                 speech.stop()
+                (view.parent as? FrameLayout)?.removeView(view)
                 view.destroy()
                 if (restarted) errorScreen() else {
                     restarted = true
@@ -149,13 +152,15 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        ViewCompat.setOnApplyWindowInsetsListener(web) { view, insets ->
+        val frame = FrameLayout(this)
+        frame.addView(web)
+        ViewCompat.setOnApplyWindowInsetsListener(frame) { view, insets ->
             val gap = insets.getInsets(WindowInsetsCompat.Type.systemBars() or
                 WindowInsetsCompat.Type.ime() or WindowInsetsCompat.Type.displayCutout())
             view.setPadding(gap.left, gap.top, gap.right, gap.bottom)
             WindowInsetsCompat.CONSUMED
         }
-        setContentView(web)
+        setContentView(frame)
         web.loadUrl(PAGE)
     }
 
@@ -192,10 +197,10 @@ class MainActivity : ComponentActivity() {
             }
             "theme" -> {
                 val light = cmd.getBoolean("light")
-                val bars = ViewCompat.getWindowInsetsController(requireNotNull(page))
-                bars?.isAppearanceLightStatusBars = light
-                bars?.isAppearanceLightNavigationBars = light
-                page?.setBackgroundColor(Color.parseColor(if (light) "#f6f7fb" else "#0f1117"))
+                val bars = WindowCompat.getInsetsController(window, requireNotNull(page))
+                bars.isAppearanceLightStatusBars = light
+                bars.isAppearanceLightNavigationBars = light
+                window.decorView.setBackgroundColor(Color.parseColor(if (light) "#f6f7fb" else "#0f1117"))
                 reply(null, null)
             }
             "open", "save" -> {
@@ -251,8 +256,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun zoom() = (resources.configuration.fontScale * 100).toInt()
-    override fun onConfigurationChanged(config: Configuration) {
-        super.onConfigurationChanged(config)
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
         page?.settings?.textZoom = zoom()
     }
     override fun onPause() {
@@ -268,6 +273,7 @@ class MainActivity : ComponentActivity() {
     }
     override fun onDestroy() {
         speech.close()
+        (page?.parent as? FrameLayout)?.removeAllViews()
         page?.destroy()
         page = null
         worker.execute { store.close() }
