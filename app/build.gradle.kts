@@ -27,6 +27,8 @@ android {
     }
 }
 
+configurations.configureEach { exclude(group = "androidx.profileinstaller") }
+
 dependencies {
     implementation("androidx.activity:activity:1.13.1")
     implementation("androidx.webkit:webkit:1.18.0")

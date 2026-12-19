@@ -4,7 +4,7 @@ import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.content.Intent
 import android.content.res.Configuration
-import android.graphics.Color
+import androidx.core.graphics.toColorInt
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
@@ -43,8 +43,8 @@ class MainActivity : ComponentActivity() {
     private val open = registerForActivityResult(ActivityResultContracts.OpenDocument()) { file(it) }
     private var restarted = false
 
-    override fun onCreate(state: Bundle?) {
-        super.onCreate(state)
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         onBackPressedDispatcher.addCallback(this) {
             val view = page
@@ -57,7 +57,7 @@ class MainActivity : ComponentActivity() {
 
     private fun errorScreen() {
         setContentView(TextView(this).apply {
-            text = "Не удалось запустить EnglishGo. Обновите Android System WebView и откройте приложение снова. Не удаляйте приложение и его данные."
+            setText(R.string.webview_error)
             gravity = android.view.Gravity.CENTER
             setPadding(48, 96, 48, 96)
         })
@@ -65,11 +65,10 @@ class MainActivity : ComponentActivity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun showPage() {
-        if (runCatching { WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) }.getOrNull() != true)
-            return errorScreen()
+        if (WebView.getCurrentWebViewPackage() == null) return errorScreen()
         WebView.setWebContentsDebuggingEnabled(applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0)
         val assets = WebViewAssetLoader.Builder().addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this)).build()
-        val web = WebView(this)
+        val web = try { WebView(this) } catch (_: RuntimeException) { return errorScreen() }
         page = web
         web.isSaveEnabled = false
         web.settings.apply {
@@ -110,6 +109,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         val builder = StringBuilder()
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return errorScreen()
         WebViewCompat.addWebMessageListener(web, "EnglishGo", setOf(ORIGIN)) { view, msg, source, main, proxy ->
             if (!main || view !== page || source.toString() != ORIGIN) return@addWebMessageListener
             val part = msg.data ?: return@addWebMessageListener
@@ -165,6 +165,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun send(proxy: JavaScriptReplyProxy, header: String, data: String) {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return
         var offset = 0
         while (data.length - offset > PART) {
             var end = offset + PART
@@ -200,7 +201,7 @@ class MainActivity : ComponentActivity() {
                 val bars = WindowCompat.getInsetsController(window, requireNotNull(page))
                 bars.isAppearanceLightStatusBars = light
                 bars.isAppearanceLightNavigationBars = light
-                window.decorView.setBackgroundColor(Color.parseColor(if (light) "#f6f7fb" else "#0f1117"))
+                window.decorView.setBackgroundColor((if (light) "#f6f7fb" else "#0f1117").toColorInt())
                 reply(null, null)
             }
             "open", "save" -> {
