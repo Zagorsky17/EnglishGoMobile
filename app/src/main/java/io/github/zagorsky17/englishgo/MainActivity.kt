@@ -1,0 +1,277 @@
+package io.github.zagorsky17.englishgo
+
+import android.annotation.SuppressLint
+import android.app.AlertDialog
+import android.content.Intent
+import android.content.res.Configuration
+import android.graphics.Color
+import android.net.Uri
+import android.os.Bundle
+import android.provider.Settings
+import android.webkit.*
+import android.widget.TextView
+import androidx.activity.ComponentActivity
+import androidx.activity.addCallback
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.webkit.JavaScriptReplyProxy
+import androidx.webkit.WebViewAssetLoader
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.Executors
+
+private const val ORIGIN = "https://appassets.androidplatform.net"
+private const val PAGE = "$ORIGIN/assets/index.html"
+private const val LIMIT = 24 * 1024 * 1024
+private const val PART = 48000
+
+class MainActivity : ComponentActivity() {
+    private var page: WebView? = null
+    private val worker = Executors.newSingleThreadExecutor()
+    private val store by lazy { Progress(applicationContext) }
+    private val speech by lazy { Speech(applicationContext) }
+    private var fileReply: ((String?, String?) -> Unit)? = null
+    private var exportText: String? = null
+    private val save = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { file(it) }
+    private val open = registerForActivityResult(ActivityResultContracts.OpenDocument()) { file(it) }
+    private var restarted = false
+
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        enableEdgeToEdge()
+        onBackPressedDispatcher.addCallback(this) {
+            val view = page
+            if (view == null) finish() else view.evaluateJavascript("window.EG?.mobile?.back()") {
+                if (it != "true") moveTaskToBack(true)
+            }
+        }
+        showPage()
+    }
+
+    private fun errorScreen() {
+        setContentView(TextView(this).apply {
+            text = "Не удалось запустить EnglishGo. Обновите Android System WebView и откройте приложение снова. Не удаляйте приложение и его данные."
+            gravity = android.view.Gravity.CENTER
+            setPadding(48, 96, 48, 96)
+        })
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun showPage() {
+        if (runCatching { WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) }.getOrNull() != true)
+            return errorScreen()
+        WebView.setWebContentsDebuggingEnabled(applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0)
+        val assets = WebViewAssetLoader.Builder().addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this)).build()
+        val web = WebView(this)
+        page = web
+        web.isSaveEnabled = false
+        web.settings.apply {
+            javaScriptEnabled = true
+            blockNetworkLoads = true
+            allowFileAccess = false
+            allowContentAccess = false
+            domStorageEnabled = false
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            setGeolocationEnabled(false)
+            textZoom = zoom()
+        }
+        CookieManager.getInstance().setAcceptCookie(false)
+        web.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) =
+                !request.isForMainFrame || request.url.toString().substringBefore('#') != PAGE
+
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {
+                val url = request.url
+                if (request.method == "GET" && url.scheme == "https" && url.authority == WebViewAssetLoader.DEFAULT_DOMAIN &&
+                    url.query == null && url.path?.startsWith("/assets/") == true && ".." !in url.path.orEmpty() &&
+                    (!request.isForMainFrame || url.path == "/assets/index.html")) {
+                    assets.shouldInterceptRequest(url)?.let { return it }
+                }
+                return WebResourceResponse("text/plain", "UTF-8", 403, "Denied", emptyMap(), ByteArrayInputStream(byteArrayOf()))
+            }
+
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                page = null
+                speech.stop()
+                view.destroy()
+                if (restarted) errorScreen() else {
+                    restarted = true
+                    showPage()
+                }
+                return true
+            }
+        }
+        val builder = StringBuilder()
+        WebViewCompat.addWebMessageListener(web, "EnglishGo", setOf(ORIGIN)) { view, msg, source, main, proxy ->
+            if (!main || view !== page || source.toString() != ORIGIN) return@addWebMessageListener
+            val part = msg.data ?: return@addWebMessageListener
+            if (part.length !in 2..PART+1 || builder.length + part.length > 2 * LIMIT + 1) {
+                builder.clear()
+                return@addWebMessageListener
+            }
+            builder.append(part, 1, part.length)
+            if (part[0] == '+') return@addWebMessageListener
+            val raw = builder.toString()
+            builder.clear()
+            worker.execute {
+                var id = 0
+                fun reply(value: String? = null, error: String? = null) {
+                    val header = id.toString() + if (error == null) "=" else "!"
+                    val body = error ?: value ?: "null"
+                    runOnUiThread {
+                        if (page === view && !isDestroyed) send(proxy, header, body)
+                    }
+                }
+                try {
+                    val cmd = JSONObject(raw)
+                    id = cmd.getInt("id")
+                    when (cmd.getString("op")) {
+                        "read" -> reply(store.read(cmd.getString("section"), cmd.optBoolean("recent")))
+                        "batch", "replace", "undo" -> {
+                            store.commit(cmd)
+                            if (cmd.getString("op") != "batch") runOnUiThread { speech.online = false }
+                            reply()
+                        }
+                        else -> runOnUiThread {
+                            if (page === view && !isDestroyed) {
+                                try { system(cmd, ::reply) }
+                                catch (_: Exception) { reply(null, "Системная функция недоступна.") }
+                            }
+                        }
+                    }
+                } catch (_: Exception) {
+                    reply(null, "Не удалось обработать данные. Проверьте свободное место и повторите попытку.")
+                }
+            }
+        }
+        ViewCompat.setOnApplyWindowInsetsListener(web) { view, insets ->
+            val gap = insets.getInsets(WindowInsetsCompat.Type.systemBars() or
+                WindowInsetsCompat.Type.ime() or WindowInsetsCompat.Type.displayCutout())
+            view.setPadding(gap.left, gap.top, gap.right, gap.bottom)
+            WindowInsetsCompat.CONSUMED
+        }
+        setContentView(web)
+        web.loadUrl(PAGE)
+    }
+
+    private fun send(proxy: JavaScriptReplyProxy, header: String, data: String) {
+        var offset = 0
+        while (data.length - offset > PART) {
+            var end = offset + PART
+            if (data[end - 1].isHighSurrogate()) end--
+            proxy.postMessage("+" + data.substring(offset, end))
+            offset = end
+        }
+        proxy.postMessage(header + data.substring(offset))
+    }
+
+    private fun system(cmd: JSONObject, reply: (String?, String?) -> Unit) {
+        when (cmd.getString("op")) {
+            "voices" -> speech.list(if (cmd.has("engine")) cmd.getString("engine") else null) { reply(it.toString(), null) }
+            "speak" -> speech.speak(cmd) { reply(JSONObject.quote(it), null) }
+            "stop" -> { speech.stop(); reply(null, null) }
+            "online" -> {
+                if (!cmd.getBoolean("enable")) {
+                    speech.online = false
+                    reply("false", null)
+                } else AlertDialog.Builder(this).setTitle("Разрешить онлайн-голоса?")
+                    .setMessage("Выбранный синтезатор может передавать текст для озвучки своему сервису. Возможен расход мобильного трафика.")
+                    .setPositiveButton("Разрешить") { _, _ -> speech.online = true; reply("true", null) }
+                    .setNegativeButton("Отмена") { _, _ -> reply("false", null) }
+                    .setOnCancelListener { reply("false", null) }.show()
+            }
+            "voiceSettings" -> {
+                runCatching { startActivity(Intent("com.android.settings.TTS_SETTINGS")) }
+                    .getOrElse { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                reply(null, null)
+            }
+            "theme" -> {
+                val light = cmd.getBoolean("light")
+                val bars = ViewCompat.getWindowInsetsController(requireNotNull(page))
+                bars?.isAppearanceLightStatusBars = light
+                bars?.isAppearanceLightNavigationBars = light
+                page?.setBackgroundColor(Color.parseColor(if (light) "#f6f7fb" else "#0f1117"))
+                reply(null, null)
+            }
+            "open", "save" -> {
+                if (fileReply != null) return reply(null, "Завершите выбор файла.")
+                val writing = cmd.getString("op") == "save"
+                val body = if (writing) cmd.getString("text") else null
+                if (body != null && body.toByteArray().size > LIMIT) return reply(null, "Копия превышает 24 МБ.")
+                fileReply = reply
+                exportText = body
+                try {
+                    if (writing) save.launch("EnglishGo-${java.time.LocalDate.now()}.json")
+                    else open.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+                } catch (e: Exception) {
+                    fileReply = null
+                    exportText = null
+                    throw e
+                }
+            }
+            else -> reply(null, "Неизвестная команда.")
+        }
+    }
+
+    private fun file(uri: Uri?) {
+        val respond = fileReply ?: return
+        val body = exportText
+        fileReply = null
+        exportText = null
+        if (uri == null) return respond(null, null)
+        worker.execute {
+            try {
+                require(uri.scheme == "content")
+                if (body != null) {
+                    checkNotNull(contentResolver.openOutputStream(uri, "wt")).use { it.write(body.toByteArray()) }
+                    respond("true", null)
+                } else {
+                    val bytes = ByteArrayOutputStream()
+                    checkNotNull(contentResolver.openInputStream(uri)).use { input ->
+                        val buffer = ByteArray(16384)
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            require(count > 0 && bytes.size() + count <= LIMIT)
+                            bytes.write(buffer, 0, count)
+                        }
+                    }
+                    val json = bytes.toByteArray().decodeToString(throwOnInvalidSequence = true).removePrefix("\uFEFF")
+                    respond(JSONObject.quote(json), null)
+                }
+            } catch (_: Exception) {
+                respond(null, "Не удалось прочитать или сохранить файл. Нужен доступный JSON в UTF-8 до 24 МБ.")
+            }
+        }
+    }
+
+    private fun zoom() = (resources.configuration.fontScale * 100).toInt()
+    override fun onConfigurationChanged(config: Configuration) {
+        super.onConfigurationChanged(config)
+        page?.settings?.textZoom = zoom()
+    }
+    override fun onPause() {
+        page?.evaluateJavascript("window.EG?.mobile?.pause()", null)
+        speech.stop()
+        page?.onPause()
+        super.onPause()
+    }
+    override fun onResume() {
+        super.onResume()
+        page?.onResume()
+        page?.evaluateJavascript("window.EG?.mobile?.resume()", null)
+    }
+    override fun onDestroy() {
+        speech.close()
+        page?.destroy()
+        page = null
+        worker.execute { store.close() }
+        worker.shutdown()
+        super.onDestroy()
+    }
+}

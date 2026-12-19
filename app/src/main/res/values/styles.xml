@@ -1,0 +1,8 @@
+<resources>
+    <color name="brand">#4F46E5</color>
+    <style name="EnglishGo" parent="android:style/Theme.DeviceDefault.DayNight">
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActionBar">false</item>
+        <item name="android:colorAccent">@color/brand</item>
+    </style>
+</resources>
