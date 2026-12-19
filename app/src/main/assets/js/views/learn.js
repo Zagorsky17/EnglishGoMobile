@@ -78,7 +78,7 @@
     // «Собери фразу» в ежедневной сессии не используем
     var skip = ['build'];
     var exercises = EG.exercises.forReview(p.due, skip).concat(EG.exercises.forNew(p.fresh, skip));
-    if (!exercises.length) {
+    if (!exercises.length && !EG.mobile.restore('player')) {
       root.append(EG.ui.empty('check', 'На сегодня всё!', 'Повторений нет, а лимит новых выражений исчерпан. Можно пройти урок или разговор.',
         h('a', { class: 'btn primary', href: '#/talk' }, 'К разговору')));
       return;
@@ -108,7 +108,7 @@
         finishTitle: 'Урок пройден',
         finishActions: actions,
         onComplete: function (res, acc) {
-          return EG.srs.addItems(l.items).then(function () { return EG.progress.completeLesson(l.id, acc); }).then(function () {
+          return Promise.all([EG.srs.addItems(l.items), EG.progress.completeLesson(l.id, acc)]).then(function () {
             return h('p', { class: 'muted' }, 'Все выражения урока добавлены в интервальное повторение. Закрепите их в живой ситуации:');
           });
         }
@@ -151,7 +151,7 @@
     var due = EG.srs.getDue(30);
 
     if (params[0] === 'start') {
-      if (!due.length) { EG.router.go('review'); return; }
+      if (!due.length && !EG.mobile.restore('player')) { EG.router.go('review'); return; }
       return EG.player.run(root, EG.exercises.forReview(due), { title: 'Повторение', exitTo: 'review', finishTitle: 'Повторение завершено' });
     }
     if (params[0] === 'hard') {
@@ -159,7 +159,7 @@
       EG.state.cards.forEach(function (c) { if (c.state !== 'new' && EG.data.byId[c.id]) hard.push(c); });
       hard.sort(function (a, b) { return b.difficulty - a.difficulty; });
       hard = hard.slice(0, 12);
-      if (!hard.length) { EG.router.go('review'); return; }
+      if (!hard.length && !EG.mobile.restore('player')) { EG.router.go('review'); return; }
       var ex = hard.map(function (c) {
         var e = EG.exercises.forItem(EG.data.byId[c.id], c);
         e.noSrs = true; // доп. практика не сдвигает расписание
@@ -298,7 +298,7 @@
 
     if (params[0] === 'train') {
       var ex = open.slice(0, 15).map(mistakeExercise).filter(Boolean);
-      if (!ex.length) { EG.router.go('mistakes'); return; }
+      if (!ex.length && !EG.mobile.restore('player')) { EG.router.go('mistakes'); return; }
       return EG.player.run(root, ex, { title: 'Работа над ошибками', exitTo: 'mistakes', finishTitle: 'Разбор ошибок завершён',
         finishActions: [{ label: 'К списку ошибок', href: '#/mistakes', primary: true }] });
     }

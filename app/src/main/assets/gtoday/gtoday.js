@@ -227,9 +227,10 @@
     var box = h('div', { class: 'gt' });
     root.append(box);
     // в одной сессии фраза оценивается только по первому ответу; повтор после ошибки на расписание не влияет
-    var graded = {};
+    var graded = EG.mobile.restore('drill')?.graded || {};
     return GT.run(box, build(items, allowed), Object.assign({
       exitHref: '#/gtoday',
+      graded: graded,
       onAnswer: function (ex, ok) { if (!graded[ex.item.id]) { graded[ex.item.id] = true; grade(ex.item, ok); } },
       onFinish: countSession
     }, opts));
@@ -238,7 +239,7 @@
   function startToday() {
     var p = planToday();
     var items = p.due.concat(p.fresh);
-    if (!items.length) {
+    if (!items.length && !EG.mobile.restore('drill')) {
       root.append(back(), EG.ui.empty('check', 'На сегодня всё!', 'Повторений больше нет, а лимит новых фраз на сегодня пройден. Можно потренироваться дополнительно.',
         h('a', { class: 'btn primary', href: '#/gtoday/extra' }, 'Дополнительная тренировка')));
       return null;

@@ -53,12 +53,12 @@
   EG.views.chat = function (root, params) {
     var contact = EG.data.contactsById[params[0]];
     if (!contact) { root.append(EG.ui.empty('chat', 'Чат не найден', null, h('a', { class: 'btn', href: '#/chats' }, 'К чатам'))); return; }
-    var timers = [], alive = true, busy = false, usedHint = false, misses = 0, shownAt = Date.now();
+    var timers = [], alive = true, busy = false, usedHint = false, misses = 0, shownAt = EG.mobile.now();
     var instant = EG.storage.get('chatFeedback');
 
     var statusEl = h('span', { class: 'chat-status' }, 'в сети');
     var msgs = h('div', { class: 'msgs', role: 'log', 'aria-live': 'polite' });
-    var input = h('textarea', { class: 'composer-input', rows: 1, placeholder: 'Сообщение', lang: 'en', spellcheck: 'false', autocapitalize: 'off' });
+    var input = h('textarea', { class: 'composer-input', rows: 1, maxlength: 1000, placeholder: 'Сообщение', lang: 'en', spellcheck: 'false', autocapitalize: 'off' });
     var sendBtn = h('button', { class: 'composer-send', type: 'button', 'aria-label': 'Отправить', onclick: send }, icon('send'));
     var emojiPanel = h('div', { class: 'emoji-panel hidden' }, EMOJI.map(function (e) {
       return h('button', { type: 'button', onclick: function () { insert(e); } }, e);
@@ -197,7 +197,7 @@
           h('span', { class: 'intent-text' }, node.reply.intent));
         intentEl.classList.remove('hidden', 'open');
       } else intentEl.classList.add('hidden');
-      if (on) { shownAt = Date.now(); setTimeout(function () { input.focus(); }, 50); }
+      if (on) { shownAt = EG.mobile.now(); setTimeout(function () { input.focus(); }, 50); }
     }
 
     function typingDelay(text) { return Math.min(2600, 700 + text.length * 35); }
@@ -296,7 +296,7 @@
       var ev = EG.chat.evaluate(node.reply, text, contact);
       if (ev.verdict === 'russian') { EG.ui.toast(ev.message, 'warn'); return; }
       if (ev.verdict === 'empty') return;
-      var ms = Date.now() - shownAt;
+      var ms = EG.mobile.now() - shownAt;
       input.value = ''; input.style.height = 'auto';
       quick.classList.add('hidden'); emojiPanel.classList.add('hidden');
 

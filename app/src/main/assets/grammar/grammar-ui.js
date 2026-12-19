@@ -119,6 +119,11 @@
     var queue = items.slice();
     var pos = 0, firstOk = 0, firstTotal = items.length, keyHandler = null;
 
+    const resumed = EG.mobile.restore('drill');
+    if (resumed) ({ queue, pos, firstOk, firstTotal } = resumed);
+    function checkpoint(position) {
+      EG.mobile.save('drill', { queue, pos:position, firstOk, firstTotal, graded:opts.graded });
+    }
     var bar = h('span');
     var counter = h('span', { class: 'muted small' });
     var stage = h('div', { class: 'gr-stage' });
@@ -144,6 +149,7 @@
       keyHandler = null;
       foot.replaceChildren();
       if (pos >= queue.length) return finish();
+      checkpoint(pos);
       progress();
       show(queue[pos]);
     }
@@ -289,6 +295,7 @@
       if (!ex.retry) { if (ok) firstOk++; }
       if (opts.onAnswer) { try { opts.onAnswer(ex, ok); } catch (e) { console.error(e); } }
       if (!ok && !ex.retry) queue.push(Object.assign({}, ex, { retry: true }));
+      checkpoint(pos + 1);
       var tone = ok ? 'good' : 'bad';
       var btn = h('button', { class: 'btn primary block', type: 'button', onclick: go }, pos + 1 >= queue.length ? 'Завершить' : 'Дальше', icon('arrow'));
       function go() { pos++; next(); }
@@ -306,6 +313,7 @@
     }
 
     function finish() {
+      EG.mobile.finish();
       keyHandler = null;
       bar.style.width = '100%';
       counter.textContent = '';

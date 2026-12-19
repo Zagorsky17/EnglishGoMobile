@@ -88,7 +88,13 @@
     var timers = [];
     var graded = {};
     var results = { correct: 0, wrong: 0, xp: 0 };
-    var started = Date.now(), minutesSaved = false;
+    var started = EG.mobile.now(), minutesSaved = false;
+
+    const saved = EG.mobile.restore('player');
+    if (saved) ({ list, idx, graded, results } = saved);
+    function checkpoint(index) {
+      EG.mobile.save('player', { list, idx:index, graded, results });
+    }
 
     var progressEl = h('div', { class: 'bar thin' }, h('span'));
     var counter = h('span', { class: 'muted small' });
@@ -115,7 +121,7 @@
     function saveMinutes() {
       if (minutesSaved) return;
       minutesSaved = true;
-      var ms = Math.min(Date.now() - started, 90 * 60000);
+      var ms = Math.min(EG.mobile.now() - started, 90 * 60000);
       if (ms > 5000) EG.progress.addMinutes(ms);
     }
 
@@ -147,6 +153,7 @@
       confBtn = null;
       foot.replaceChildren();
       if (idx >= list.length) return finish();
+      checkpoint(idx);
       updateProgress();
       var ex = list[idx];
       var r = RENDER[ex.type];
@@ -160,7 +167,7 @@
       }
       stage.appendChild(h('div', { class: 'card ex-card ex-' + ex.type + (fav ? ' has-fav' : '') + ' enter' }, fav, node,
         confBtn ? h('div', { class: 'conf-row' }, confBtn) : null));
-      shownAt = Date.now();
+      shownAt = EG.mobile.now();
       var f = stage.querySelector('[data-autofocus]');
       if (f) setTimeout(function () { f.focus(); }, 30);
     }
@@ -173,7 +180,7 @@
       if (locked) return Promise.resolve();
       locked = true;
       clearTimers();
-      var ms = Date.now() - shownAt;
+      var ms = EG.mobile.now() - shownAt;
       var item = ex.item;
       var itemId = ex.itemId || (item && item.id);
       var tasks = [];
@@ -183,6 +190,7 @@
       res.guessed = conf && guess && res.correct && !res.partial;
       res.confidentErr = conf && !guess && !res.correct && !res.partial && !res.dunno && !res.timeout;
 
+      const before = EG.state.meta.totalXp;
       tasks.push(EG.progress.recordAnswer({
         itemId: itemId, type: ex.type, correct: res.correct, partial: res.partial,
         userAnswer: res.userAnswer, expected: res.expected || ex.answer, ms: ms,
@@ -210,9 +218,10 @@
         if (res.confidentErr) list.splice(Math.min(list.length, idx + 3), 0, retry); else list.push(retry);
       }
 
+      results.xp += EG.state.meta.totalXp - before;
+      checkpoint(idx + 1);
       return Promise.all(tasks).then(function (r) {
         var xp = r[0] || 0;
-        results.xp += xp;
         showFeedback(ex, res, xp, ms);
       }).catch(function (e) { console.error(e); showFeedback(ex, res, 0, ms); });
     }
@@ -319,13 +328,13 @@
       };
     }
 
-    function audioBlock(text) {
-      if (EG.ui.canSpeak()) {
+    function audioBlock(text, fallback) {
+      if (!fallback && EG.ui.canSpeak()) {
         // автовоспроизведение — только если включено в настройках
         timers.push(setTimeout(function () { EG.ui.autoSpeak(text); }, 250));
         var btn = h('button', { class: 'play-btn', type: 'button', 'aria-label': 'Прослушать', onclick: function () { EG.ui.speak(text); } }, icon('speaker'));
         var slow = h('button', { class: 'btn ghost sm', type: 'button', onclick: function () { EG.ui.speak(text, null, 0.7); } }, 'Медленнее');
-        return h('div', { class: 'audio-block' }, btn, h('div', { class: 'audio-side' }, h('span', { class: 'muted small' }, EG.storage.get('autoSpeak') ? 'Нажмите, чтобы прослушать ещё раз' : 'Нажмите, чтобы прослушать'), slow));
+        return h('div', { class: 'audio-block', 'data-audio': text }, btn, h('div', { class: 'audio-side' }, h('span', { class: 'muted small' }, EG.storage.get('autoSpeak') ? 'Нажмите, чтобы прослушать ещё раз' : 'Нажмите, чтобы прослушать'), slow));
       }
       // нет голосов: показываем текст ненадолго — тренировка быстрого восприятия
       var shown = h('div', { class: 'flash-text' }, text);
@@ -334,6 +343,14 @@
       timers.push(setTimeout(function () { shown.classList.add('hidden-text'); shown.textContent = '• • •'; note.textContent = 'Фраза скрыта. Что вы запомнили?'; }, sec * 1000));
       return h('div', { class: 'audio-block' }, shown, note);
     }
+
+    const offAudio = EG.bus.on('speech-error', function () {
+      const block = stage.querySelector('[data-audio]');
+      if (block && !locked) {
+        shownAt = EG.mobile.now();
+        block.replaceWith(audioBlock(block.dataset.audio, true));
+      }
+    });
 
     /* ---------- рендеры упражнений ---------- */
     var RENDER = {
@@ -402,21 +419,21 @@
         var total = ex.timeMs;
         var timerBar = h('div', { class: 'timer' }, h('span'));
         var fill = timerBar.firstChild;
-        var t0 = Date.now();
-        fill.style.setProperty('--timer-ms', total + 'ms');
-        requestAnimationFrame(function () {
-          fill.style.transition = 'transform ' + total + 'ms linear';
-          fill.style.transform = 'scaleX(0)';
-        });
+        var t0 = EG.mobile.now();
         timers.push(setTimeout(function () { EG.ui.autoSpeak(ex.cue); }, 150));
-        timers.push(setTimeout(function () {
-          if (locked) return;
+        const ticker = setInterval(function () {
+          if (locked || EG.mobile.paused) return;
+          const left = Math.max(0, total - (EG.mobile.now() - t0));
+          fill.style.transform = 'scaleX(' + left / total + ')';
+          if (left > 0) return;
+          clearInterval(ticker);
           stage.querySelectorAll('.option').forEach(function (b) {
             b.disabled = true;
             if (b.querySelector('.opt-text').textContent === ex.answer) b.classList.add('correct');
           });
           answered(ex, { correct: false, userAnswer: '(время вышло)', timeout: true });
-        }, total));
+        }, 80);
+        timers.push(ticker);
         return h('div', null,
           h('div', { class: 'ex-label' }, icon('bolt'), 'Быстрая реакция · ' + Math.round(total / 1000) + ' с'),
           timerBar,
@@ -507,14 +524,18 @@
         function rate(q) {
           if (locked) return;
           locked = true;
-          var ms = Date.now() - shownAt;
+          var ms = EG.mobile.now() - shownAt;
           graded[it.id] = true;
           if (q > 0) results.correct++; else results.wrong++;
           if (q === 0) list.push({ type: 'recall', item: it, parts: EG.exercises.findInExample(it), prompt: 'Скажите по-английски', answers: [it.en].concat(it.alt || []), answer: it.en, retry: true });
-          Promise.all([
+          const before = EG.state.meta.totalXp;
+          const answer = Promise.all([
             EG.progress.recordAnswer({ itemId: it.id, type: 'flash', correct: q > 0, partial: q === 1, userAnswer: labels[q], expected: it.en, ms: ms }),
             EG.srs.grade(it.id, q)
-          ]).then(function (r) { results.xp += r[0] || 0; advance(); });
+          ]);
+          results.xp += EG.state.meta.totalXp - before;
+          checkpoint(idx + 1);
+          answer.then(advance);
         }
         keyHandler = function (e) { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); reveal(); } };
         return h('div', null,
@@ -603,6 +624,7 @@
     };
 
     function finish() {
+      EG.mobile.finish();
       clearTimers();
       keyHandler = null;
       saveMinutes();
@@ -610,13 +632,9 @@
       var total = results.correct + results.wrong;
       var acc = total ? Math.round(results.correct / total * 100) : 100;
       var done = Promise.resolve(opts.onComplete ? opts.onComplete(results, acc) : null);
-      done.then(function (extra) {
-        var bonusXp = total ? EG.progress.XP.session : 0;
-        return (bonusXp ? EG.progress.addXp(bonusXp) : Promise.resolve()).then(function () {
-          results.xp += bonusXp;
-          return extra;
-        });
-      }).then(function (extra) {
+      const bonusXp = total ? EG.progress.XP.session : 0;
+      Promise.all([done, EG.progress.addXp(bonusXp)]).then(function ([extra]) {
+        results.xp += bonusXp;
         var mood = acc >= 90 ? 'Блестяще!' : acc >= 70 ? 'Хорошая работа!' : acc >= 50 ? 'Неплохо — ошибки уже в повторении.' : 'Сложно — но именно так и учатся.';
         var actions = (opts.finishActions || []).map(function (a) {
           return h('a', { class: 'btn ' + (a.primary ? 'primary' : 'ghost'), href: a.href }, a.label);
@@ -631,7 +649,7 @@
               h('div', null, h('strong', null, '+' + results.xp), h('span', null, 'XP')),
               h('div', null, h('strong', null, results.correct), h('span', null, 'верно')),
               h('div', null, h('strong', null, results.wrong), h('span', null, 'ошибок')),
-              h('div', null, h('strong', null, Math.max(1, Math.round((Date.now() - started) / 60000))), h('span', null, 'мин')))),
+              h('div', null, h('strong', null, Math.max(1, Math.round((EG.mobile.now() - started) / 60000))), h('span', null, 'мин')))),
           extra || null,
           h('div', { class: 'row gap wrap center' }, actions)));
         foot.replaceChildren();
@@ -644,6 +662,7 @@
     next();
 
     return function cleanup() {
+      offAudio();
       clearTimers();
       document.removeEventListener('keydown', onKey);
       saveMinutes();

@@ -65,6 +65,11 @@
     var firstTotal = list.filter(function (e) { return e.kind !== 'intro'; }).length;
     var missed = {};
 
+    const resumed = EG.mobile.restore('drill');
+    if (resumed) ({ queue, pos, firstOk, firstTotal, missed } = resumed);
+    function checkpoint(position) {
+      EG.mobile.save('drill', { queue, pos:position, firstOk, firstTotal, missed, graded:opts.graded });
+    }
     var bar = h('span');
     var counter = h('span', { class: 'muted small' });
     var stage = h('div', { class: 'gt-stage' });
@@ -85,6 +90,7 @@
       keyHandler = null;
       foot.replaceChildren();
       if (pos >= queue.length) return finish();
+      checkpoint(pos);
       bar.style.width = Math.round(pos / queue.length * 100) + '%';
       counter.textContent = (pos + 1) + ' / ' + queue.length;
       var ex = queue[pos];
@@ -216,6 +222,7 @@
       if (!ok) missed[it.tense] = (missed[it.tense] || 0) + 1;
       if (opts.onAnswer) { try { opts.onAnswer(ex, ok); } catch (e) { console.error(e); } }
       if (!ok && !ex.retry) queue.push(Object.assign({}, ex, { retry: true }));
+      checkpoint(pos + 1);
       var tone = ok ? 'good' : 'bad';
       var say = it.right;
       var btn = h('button', { class: 'btn primary block', type: 'button', onclick: go }, pos + 1 >= queue.length ? 'Завершить' : 'Дальше', icon('arrow'));
@@ -234,6 +241,7 @@
     }
 
     function finish() {
+      EG.mobile.finish();
       keyHandler = null;
       bar.style.width = '100%';
       counter.textContent = '';

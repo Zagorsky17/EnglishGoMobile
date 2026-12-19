@@ -290,7 +290,20 @@
     words.forEach(function (w) { wasNew[w.id] = !WT().rec(w.id); });
     var idx = 0, keyHandler = null, timers = [], alive = true;
     var res = { right: 0, wrong: 0, xp: 0 };
-    var started = Date.now(), answeredAny = false, minutesSaved = false;
+    var started = EG.mobile.now(), answeredAny = false, minutesSaved = false;
+
+    const saved = EG.mobile.restore('words');
+    if (saved) ({ queue, words, idx, wasNew, lastGrade, retries, reinforced, learnedNow, errored, typedBonus, knownNow, res, answeredAny } = saved);
+    function checkpoint(index) {
+      EG.mobile.save('words', { queue, words, idx:index, wasNew, lastGrade, retries, reinforced, learnedNow, errored, typedBonus, knownNow, res, answeredAny });
+    }
+    const offAudio = EG.bus.on('speech-error', () => {
+      if (alive && queue[idx]?.kind === 'listen' && !foot.childElementCount) {
+        queue[idx].kind = 'choice';
+        queue[idx].dir = 'en-ru';
+        show();
+      }
+    });
 
     var progressEl = h('div', { class: 'bar thin' }, h('span'));
     var counter = h('span', { class: 'muted small' });
@@ -311,7 +324,7 @@
     function saveMinutes() {
       if (minutesSaved || !answeredAny) return;
       minutesSaved = true;
-      EG.progress.addMinutes(Math.min(Date.now() - started, 90 * 60000));
+      EG.progress.addMinutes(Math.min(EG.mobile.now() - started, 90 * 60000));
     }
 
     function insertLater(item, gap) { queue.splice(Math.min(queue.length, idx + 1 + gap), 0, item); }
@@ -338,6 +351,8 @@
       keyHandler = null;
       foot.replaceChildren();
       if (idx >= queue.length) return finish();
+      if (queue[idx].kind === 'listen' && !EG.ui.canSpeak()) Object.assign(queue[idx], { kind:'choice', dir:'en-ru' });
+      checkpoint(idx);
       progressEl.firstChild.style.width = (idx / queue.length * 100) + '%';
       counter.textContent = (idx + 1) + ' / ' + queue.length;
       var item = queue[idx];
@@ -398,7 +413,7 @@
         opts,
         h('div', { class: 'center' }, h('button', { class: 'link-btn dont-know', type: 'button', onclick: function () { pick(-1); } },
           en ? 'Не знаю' : "I don't know"))));
-      shownAt = Date.now();
+      shownAt = EG.mobile.now();
       if (listen) setTimeout(function () { if (alive) EG.ui.speak(w.en); }, 250);
       else if (en) EG.ui.autoSpeak(w.en);
     }
@@ -449,7 +464,7 @@
         maskEl,
         h('div', { class: 'type-row' }, input, submitBtn),
         h('div', { class: 'row between wrap' }, hintBtn, giveUp)));
-      shownAt = Date.now();
+      shownAt = EG.mobile.now();
       setTimeout(function () { input.focus(); }, 60);
     }
 
@@ -457,10 +472,11 @@
 
     /* ---------- ответ: прогресс слова, повтор ошибок ---------- */
     function answer(item, ok, user, expected, type) {
-      var w = item.w, ms = Date.now() - shownAt;
+      var w = item.w, ms = EG.mobile.now() - shownAt;
       answeredAny = true;
       if (ok) res.right++; else res.wrong++;
       if (!ok) errored[w.id] = true;
+      const before = EG.state.meta.totalXp;
       var tasks = [EG.progress.recordAnswer({
         itemId: 'word:' + w.id, type: 'word-' + type, correct: ok, userAnswer: user, expected: expected, ms: ms,
         noMistake: true, xpFactor: type === 'type' ? 0.8 : 0.5
@@ -488,8 +504,9 @@
         reinforced[w.id] = true;
         insertLater({ kind: 'choice', w: w, dir: item.dir === 'ru-en' ? 'en-ru' : 'ru-en' }, 5);
       }
+      res.xp += EG.state.meta.totalXp - before;
+      checkpoint(idx + 1);
       Promise.all(tasks).then(function (r) {
-        res.xp += r[0] || 0;
         var g = r[1];
         // новое слово узнали сразу и быстро — оно уже знакомо, остальные его шаги убираем
         if (item.first && ok && !errored[w.id] && g && !g.before && g.after.box >= WT().KNOWN_BOX) {
@@ -499,6 +516,7 @@
         var justLearned = g && g.after.box >= WT().LEARNED_BOX && !(g.before && g.before.box >= WT().LEARNED_BOX);
         if (justLearned) learnedNow[w.id] = true;
         if (!ok) delete learnedNow[w.id];
+        if (alive) checkpoint(idx + 1);
         feedback(item, ok, g, justLearned);
       }).catch(function (e) { console.error(e); feedback(item, ok, null, false); });
       if (!ok || item.dir === 'ru-en' || item.kind === 'type') EG.ui.autoSpeak(w.en);
@@ -541,6 +559,7 @@
     }
 
     function finish() {
+      EG.mobile.finish();
       keyHandler = null;
       saveMinutes();
       progressEl.firstChild.style.width = '100%';
@@ -568,7 +587,7 @@
 
     show();
     return function () {
-      alive = false;
+      offAudio(); alive = false;
       saveMinutes();
       clearTimers();
       document.removeEventListener('keydown', onKey);
@@ -623,7 +642,7 @@
 
   function review(root) {
     var list = WT().dueAll().slice(0, WT().REVIEW_SIZE);
-    if (!list.length) {
+    if (!list.length && !EG.mobile.restore("words")) {
       var nu = WT().nextUnit();
       root.append(EG.ui.empty('review', 'Повторять пока нечего', 'Все изученные слова ещё свежи в памяти. Возвращайтесь позже — или выучите новые.',
         nu ? h('a', { class: 'btn primary', href: '#/vocab/learn/' + nu.level + '/' + nu.n }, 'Новые слова: ' + nu.level + ' · блок ' + nu.n) : h('a', { class: 'btn', href: '#/vocab' }, 'К словарю')));
