@@ -16,7 +16,8 @@ internal class Speech(private val context: Context) {
     private var ready = false
     private var generation = 0
     private var serial = 0
-    private var pending: ((Boolean) -> Unit)? = null
+    private var pending: ((Boolean?) -> Unit)? = null
+    private var watchdog: Runnable? = null
     private var listener: ((JSONObject) -> Unit)? = null
     private var voices = emptyList<Voice>()
     private var engine = ""
@@ -95,8 +96,10 @@ internal class Speech(private val context: Context) {
             }
             pending = { success ->
                 pending = null
+                watchdog?.let(handler::removeCallbacks)
                 ++serial
                 when {
+                    success == null -> result("cancel")
                     !success && voice == primary && backup != null -> play(backup, index)
                     !success -> { service.stop(); result("failed") }
                     index < chunks.lastIndex -> play(voice, index + 1)
@@ -113,7 +116,8 @@ internal class Speech(private val context: Context) {
                 service.speak(chunks[index], TextToSpeech.QUEUE_FLUSH, null, token) != TextToSpeech.SUCCESS) {
                 complete(token, false)
             } else {
-                handler.postDelayed({ complete(token, false) }, 10000L + chunks[index].length * 220L)
+                watchdog = Runnable { complete(token, false) }
+                handler.postDelayed(checkNotNull(watchdog), 10000L + chunks[index].length * 220L)
             }
         }
         play(primary, 0)
@@ -121,7 +125,7 @@ internal class Speech(private val context: Context) {
 
     fun stop() {
         serial++
-        pending = null
+        pending?.invoke(null)
         tts?.stop()
     }
 
