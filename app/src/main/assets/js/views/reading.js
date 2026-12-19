@@ -86,7 +86,7 @@
   function readView(root, t, K) {
     var topic = EG.data.textTopics[t.topic] || { name: t.topic, emoji: '📄' };
     var lvl = EG.util.levelIndex(t.level);
-    var started = Date.now(), minutesSaved = false;
+    var started = EG.mobile.now(), minutesSaved = false;
     var keyHandler = null;
     var added = {};
     var tokenSpans = [];
@@ -104,7 +104,7 @@
     function saveMinutes() {
       if (minutesSaved) return;
       minutesSaved = true;
-      var ms = Math.min(Date.now() - started, 60 * 60000);
+      var ms = Math.min(EG.mobile.now() - started, 60 * 60000);
       if (ms > 20000) EG.progress.addMinutes(ms);
     }
 
@@ -302,7 +302,13 @@
         var ids = q.options.map(function (_, i) { return i; });
         return q.options.length > 2 ? EG.util.shuffle(ids) : ids;
       });
+      const resumed = EG.mobile.restore('quiz');
+      if (resumed) ({ idx, right, translated, showRu, orders } = resumed);
+      function checkpoint(position) {
+        EG.mobile.save('quiz', { idx: position, right, translated, showRu, orders });
+      }
       function renderQ() {
+        checkpoint(idx);
         var q = t.questions[idx], order = orders[idx];
         var locked = false, usedTranslation = showRu;
         var ruParts = [];
@@ -339,6 +345,7 @@
             if (order[j] === q.answer) b.classList.add('correct');
             if (j === k && !ok) b.classList.add('wrong');
           });
+          checkpoint(idx + 1);
           EG.progress.recordAnswer({ itemId: K.kind + ':' + t.id + ':' + idx, type: K.kind, correct: ok, userAnswer: q.options[oi], expected: q.options[q.answer], noMistake: true, xpFactor: 0.8 });
           var next = h('button', { class: 'btn primary block', type: 'button', onclick: advance }, idx + 1 < t.questions.length ? 'Следующий вопрос' : 'Результат', icon('arrow'));
           foot.replaceChildren(h('div', { class: 'feedback ' + (ok ? 'good' : 'bad') },
@@ -354,7 +361,7 @@
         body.replaceChildren(h('div', { class: 'card ex-card enter' },
           h('div', { class: 'row between' }, h('div', { class: 'ex-label' }, icon('book'), 'Вопрос ' + (idx + 1) + ' из ' + t.questions.length),
             h('div', { class: 'row quiz-links' }, ruBtn,
-              h('button', { class: 'link-btn', type: 'button', onclick: function () { keyHandler = null; showReading(); } }, 'Перечитать ' + K.noun))),
+              h('button', { class: 'link-btn', type: 'button', onclick: function () { keyHandler = null; EG.mobile.finish(); showReading(); } }, 'Перечитать ' + K.noun))),
           EG.ui.bar(idx / t.questions.length * 100),
           h('p', { class: 'big-ru', lang: 'en' }, q.q),
           qRu,
@@ -362,7 +369,7 @@
           foot));
         window.scrollTo(0, 0);
       }
-      renderQ();
+      if (idx === t.questions.length) finish(right, translated); else renderQ();
     }
 
     /**
@@ -385,6 +392,7 @@
     }
 
     function finish(right, translated) {
+      EG.mobile.finish();
       var score = Math.round(right / t.questions.length * 100);
       saveMinutes();
       var fresh = newWords();
@@ -428,6 +436,7 @@
         h('p', { class: 'muted small' }, topic.emoji + ' ' + topic.name + ' · ' + t.words + ' слов · ~' + minutes(t) + ' мин чтения')),
       body, pop);
     showReading();
+    if (EG.mobile.restore('quiz')) startQuiz();
 
     return function () {
       saveMinutes();

@@ -217,6 +217,11 @@
     var firstTotal = list.filter(function (e) { return e.kind !== 'intro'; }).length;
     var missed = {};
 
+    const resumed = EG.mobile.restore('drill');
+    if (resumed) ({ queue, pos, firstOk, firstTotal, missed } = resumed);
+    function checkpoint(position) {
+      EG.mobile.save('drill', { queue, pos:position, firstOk, firstTotal, missed, graded:opts.graded });
+    }
     var bar = h('span');
     var counter = h('span', { class: 'muted small' });
     var stage = h('div');
@@ -236,6 +241,7 @@
       keyHandler = null;
       foot.replaceChildren();
       if (pos >= queue.length) return finish();
+      checkpoint(pos);
       bar.style.width = Math.round(pos / queue.length * 100) + '%';
       counter.textContent = (pos + 1) + ' / ' + queue.length;
       var ex = queue[pos];
@@ -346,6 +352,7 @@
       if (!ok) missed[v.id] = true;
       if (opts.onAnswer) { try { opts.onAnswer(ex, ok); } catch (e) { console.error(e); } }
       if (!ok && !ex.retry) queue.push(Object.assign({}, ex.kind === 'gap' ? gapExercise(v) : ex, { retry: true }));
+      checkpoint(pos + 1);
       var tone = ok ? 'good' : 'bad';
       var btn = h('button', { class: 'btn primary block', type: 'button', onclick: go }, pos + 1 >= queue.length ? 'Завершить' : 'Дальше', icon('arrow'));
       foot.replaceChildren(h('div', { class: 'feedback ' + tone },
@@ -362,6 +369,7 @@
     }
 
     function finish() {
+      EG.mobile.finish();
       keyHandler = null;
       bar.style.width = '100%';
       counter.textContent = '';
@@ -397,9 +405,10 @@
   function session(verbs, opts) {
     var box = h('div', { class: 'iv' });
     root.append(box);
-    var graded = {};
+    var graded = EG.mobile.restore('drill')?.graded || {};
     return run(box, build(verbs), Object.assign({
       // в одной сессии глагол оценивается только по первому ответу
+      graded: graded,
       onAnswer: function (ex, ok) { if (!graded[ex.verb.id]) { graded[ex.verb.id] = true; grade(ex.verb, ok); } },
       onFinish: function () { var d = store.day(dateKey(Date.now())); d.sessions++; store.putDay(d); }
     }, opts));
@@ -408,7 +417,7 @@
   function startToday() {
     var p = planToday();
     var verbs = p.due.concat(p.fresh);
-    if (!verbs.length) {
+    if (!verbs.length && !EG.mobile.restore('drill')) {
       root.append(back(), EG.ui.empty('check', 'На сегодня всё!', 'Повторений больше нет, а лимит новых глаголов на сегодня пройден.',
         h('a', { class: 'btn primary', href: '#/iverbs/extra' }, 'Дополнительная тренировка')));
       return null;

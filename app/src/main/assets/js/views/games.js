@@ -33,11 +33,23 @@
     var isDay = EG.games.gameOfDay().id === g.id;
     var timers = [], alive = true, keyHandler = null;
     var st = { score: 0, lives: g.lives, combo: 0, best: 0, right: 0, wrong: 0, xp: 0, over: false, graded: {} };
-    var started = Date.now();
-    var deadline = g.time ? Date.now() + g.time * 1000 : 0;
+    var started = EG.mobile.now();
+    var deadline = g.time ? EG.mobile.now() + g.time * 1000 : 0;
     var pausedAt = 0; // пауза общего таймера (разбор раунда «Сленг-пар»)
     var seenPairs = []; // пары, собранные за игру, — для списка с переводами в конце
 
+    const saved = EG.mobile.restore('game');
+    let question = saved?.question || null;
+    let matched = saved?.matched || [];
+    if (saved) {
+      st = saved.st;
+      seenPairs = saved.seenPairs;
+      if (deadline) deadline = started + saved.remaining;
+    }
+    function checkpoint() {
+      if (!st.over) EG.mobile.save('game', { st, question, matched, seenPairs, remaining: Math.max(0, deadline - (pausedAt || EG.mobile.now())) });
+    }
+    const offPause = EG.bus.on('pause', checkpoint);
     var heartsEl = h('span', { class: 'hearts' });
     var scoreEl = h('strong', { class: 'game-score' }, '0');
     var comboEl = h('span', { class: 'combo hidden' });
@@ -70,8 +82,8 @@
     var ticker = null;
     function tick() {
       if (!alive || st.over) { clearInterval(ticker); return; }
-      if (pausedAt) return;
-      var now = Date.now();
+      if (pausedAt || EG.mobile.paused) return;
+      var now = EG.mobile.now();
       if (deadline) {
         var left = Math.max(0, deadline - now);
         timerFill.style.transform = 'scaleX(' + (left / (g.time * 1000)) + ')';
@@ -109,10 +121,14 @@
         stage.classList.add('shake'); setTimeout(function () { stage.classList.remove('shake'); }, 400);
       }
       var mult = EG.games.multiplier(st.combo) * (isDay ? 2 : 1);
+      const before = EG.state.meta.totalXp;
       EG.progress.recordAnswer({
         itemId: itemId || 'game:' + g.id, type: 'game', correct: correct, userAnswer: opts.user || '', expected: opts.expected || '',
         ms: opts.ms || 0, noMistake: !itemId || !EG.data.byId[itemId], xpFactor: 0.5 * mult
-      }).then(function (xp) { st.xp += xp || 0; });
+      });
+      st.xp += EG.state.meta.totalXp - before;
+      if (g.id !== 'pairs') question = null;
+      checkpoint();
       // SRS: только по первому ответу на выражение за игру и только для уже изучаемых
       if (itemId && EG.state.cards.has(itemId) && !st.graded[itemId]) {
         st.graded[itemId] = true;
@@ -143,13 +159,15 @@
     /* ---------- вопросы (все игры, кроме «пар») ---------- */
     function nextQuestion() {
       if (st.over) return;
-      var q = EG.games.GEN[g.id]();
-      var shownAt = Date.now();
+      var q = question || EG.games.GEN[g.id]();
+      question = q;
+      checkpoint();
+      var shownAt = EG.mobile.now();
       var locked = false;
       var onTimeout = null; // показать правильный ответ, когда время вышло (задаётся ниже по типу задания)
       keyHandler = null;
       if (g.perQ) {
-        qDeadline = Date.now() + g.perQ * 1000;
+        qDeadline = EG.mobile.now() + g.perQ * 1000;
         qTimer = function () {
           if (locked) return;
           locked = true;
@@ -200,7 +218,7 @@
           var o = q.options[i];
           btns.forEach(function (b, j) { b.disabled = true; if (q.options[j].correct) b.classList.add('correct'); if (j === i && !o.correct) b.classList.add('wrong'); });
           reveal(o.correct, o.note, o.label);
-          var cont = score(o.correct, q.itemId, { ms: Date.now() - shownAt, user: o.label, expected: rightText(), points: o.n ? Math.round(o.n / 10) : 10 });
+          var cont = score(o.correct, q.itemId, { ms: EG.mobile.now() - shownAt, user: o.label, expected: rightText(), points: o.n ? Math.round(o.n / 10) : 10 });
           if (cont) later(nextQuestion, o.correct ? 700 : 2600);
         };
         keyHandler = function (e) { var n = parseInt(e.key, 10); if (n >= 1 && n <= btns.length) { e.preventDefault(); pick(n - 1); } };
@@ -219,7 +237,7 @@
           var ok = v === q.truth;
           tfb.forEach(function (b) { b.disabled = true; });
           reveal(ok);
-          if (score(ok, q.itemId, { ms: Date.now() - shownAt })) later(nextQuestion, ok ? 600 : 1500);
+          if (score(ok, q.itemId, { ms: EG.mobile.now() - shownAt })) later(nextQuestion, ok ? 600 : 1500);
         };
         keyHandler = function (e) {
           if (e.key === 'ArrowLeft' || e.key === '1') { e.preventDefault(); answer(true); }
@@ -277,7 +295,7 @@
           // подсказки не лишают правильного ответа, но снижают награду
           var points = Math.max(3, 15 - hints * 4);
           reveal(ok, ok && hints ? 'С подсказками (' + hints + ') — очки уменьшены.' : null, v);
-          if (score(ok, q.itemId, { ms: Date.now() - shownAt, user: v, expected: q.answer, points: points })) later(nextQuestion, ok ? 900 : 2800);
+          if (score(ok, q.itemId, { ms: EG.mobile.now() - shownAt, user: v, expected: q.answer, points: points })) later(nextQuestion, ok ? 900 : 2800);
         };
         redraw();
         onTimeout = function () { redraw(); line.classList.add('bad'); hintBtn.disabled = true; return q.answer; };
@@ -295,15 +313,22 @@
 
     /* ---------- «Сленг-пары» ---------- */
     function pairsGame() {
-      var round = EG.games.pairsRound(6);
+      var round = question || EG.games.pairsRound(6);
+      question = round;
+      checkpoint();
       if (round.length < 3) { stage.replaceChildren(EG.ui.empty('game', 'Мало материала', 'Изучите ещё несколько выражений — и возвращайтесь.')); return; }
-      var selL = null, selR = null, left = 0, shownAt = Date.now();
+      var selL = null, selR = null, left = 0, shownAt = EG.mobile.now();
       var L = EG.util.shuffle(round), R = EG.util.shuffle(round);
       var colL = h('div', { class: 'pairs-col' }), colR = h('div', { class: 'pairs-col' });
       var btnsL = L.map(function (p) { return h('button', { class: 'pair-btn', type: 'button', onclick: function () { choose('L', p, this); } }, p.left); });
       var btnsR = R.map(function (p) { return h('button', { class: 'pair-btn slang', type: 'button', onclick: function () { choose('R', p, this); } }, p.right); });
       btnsL.forEach(function (b) { colL.appendChild(b); });
       btnsR.forEach(function (b) { colR.appendChild(b); });
+      for (const [arr,buttons] of [[L,btnsL],[R,btnsR]]) arr.forEach((p,i) => {
+        if (matched.includes(p.id)) { buttons[i].disabled = true; buttons[i].classList.add('matched'); }
+      });
+      left = matched.length;
+      if (left === round.length) return pairsReview(round);
       function choose(side, p, btn) {
         if (btn.disabled || st.over || st.lives <= 0) return;
         if (side === 'L') { if (selL) selL.btn.classList.remove('sel'); selL = { p: p, btn: btn }; }
@@ -316,9 +341,10 @@
           if (ok) {
             [a.btn, b.btn].forEach(function (x) { x.classList.remove('sel'); x.classList.add('matched'); x.disabled = true; });
             left++;
+            matched.push(a.p.id);
             seenPairs.push(a.p);
-            score(true, a.p.id, { ms: Date.now() - shownAt, points: 10 });
-            shownAt = Date.now();
+            score(true, a.p.id, { ms: EG.mobile.now() - shownAt, points: 10 });
+            shownAt = EG.mobile.now();
             if (left === round.length) later(function () { pairsReview(round); }, 600);
           } else {
             [a.btn, b.btn].forEach(function (x) { x.classList.remove('sel'); x.classList.add('mismatch'); setTimeout(function () { x.classList.remove('mismatch'); }, 500); });
@@ -342,11 +368,13 @@
 
     /** Разбор собранного раунда: переводы пар, общий таймер на паузе. */
     function pairsReview(round) {
-      pausedAt = Date.now();
+      pausedAt = EG.mobile.now();
       timeText.textContent = 'Пауза';
       function next() {
         if (st.over || !pausedAt) return;
-        if (deadline) deadline += Date.now() - pausedAt;
+        if (deadline) deadline += EG.mobile.now() - pausedAt;
+        question = null;
+        matched = [];
         pausedAt = 0; keyHandler = null;
         pairsGame();
       }
@@ -362,9 +390,10 @@
     function end(reason) {
       if (st.over) return;
       st.over = true;
+      EG.mobile.finish();
       keyHandler = null;
       timerFill.style.transform = 'scaleX(0)';
-      EG.progress.addMinutes(Date.now() - started);
+      EG.progress.addMinutes(EG.mobile.now() - started);
       EG.games.saveResult(g.id, st.score).then(function (res) {
         var total = st.right + st.wrong;
         stage.replaceChildren(h('div', { class: 'card finish enter' },
@@ -385,14 +414,15 @@
     }
 
     hud();
-    if (g.id === 'pairs') pairsGame(); else nextQuestion();
+    if (st.lives <= 0) end('Жизни закончились');
+    else if (g.id === 'pairs') pairsGame(); else nextQuestion();
     tick();
     ticker = setInterval(tick, 100);
 
     return function () {
       // досрочный выход: результат сыгранной части тоже засчитываем
-      if (!st.over && (st.right + st.wrong) > 0) { st.over = true; EG.games.saveResult(g.id, st.score).catch(function () {}); EG.progress.addMinutes(Date.now() - started); }
-      alive = false; clearInterval(ticker); timers.forEach(clearTimeout); document.removeEventListener('keydown', onKey);
+      if (!st.over && (st.right + st.wrong) > 0) { st.over = true; EG.games.saveResult(g.id, st.score).catch(function () {}); EG.progress.addMinutes(EG.mobile.now() - started); }
+      offPause(); alive = false; clearInterval(ticker); timers.forEach(clearTimeout); document.removeEventListener('keydown', onKey);
     };
   };
 })(window.EG = window.EG || {});

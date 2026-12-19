@@ -10,7 +10,7 @@
     { path: 'today',     title: 'Учить сегодня',  short: 'Сегодня', icon: 'today', nav: 'main', group: 'learn' },
     { path: 'vocab',     title: 'Словарный запас', short: 'Слова',  icon: 'vocab', nav: 'main', group: 'learn' },
     { path: 'chats',     title: 'Чаты',           icon: 'chat',      nav: 'main', group: 'learn' },
-    { path: 'games',     title: 'Игры',           icon: 'game',      nav: 'main', group: 'learn' },
+    { path: 'games',     title: 'Игры',           icon: 'game',      nav: 'side', group: 'learn' },
     { path: 'review',    title: 'Повторение',     icon: 'review',    nav: 'side', group: 'learn' },
     { path: 'talk',      title: 'Разговор',       icon: 'talk',      nav: 'side', group: 'learn' },
     { path: 'dialogues', title: 'Диалоги',        icon: 'dialogues', nav: 'side', group: 'learn' },
@@ -83,6 +83,7 @@
         viewEl.replaceChildren(EG.ui.empty('mistakes', 'Что-то пошло не так', String(err && err.message || err)));
       });
     viewEl.focus({ preventScroll: true });
+    document.body.classList.toggle('training', /^(game|chat|session)$/.test(p.name) || p.params.includes('start'));
   }
 
   EG.router = {

@@ -34,7 +34,7 @@
     var keyHandler = null;
     function onKey(e) { if (keyHandler && !e.metaKey && !e.ctrlKey) keyHandler(e); }
     document.addEventListener('keydown', onKey);
-    var started = Date.now();
+    var started = EG.mobile.now();
 
     var body = h('div', { class: 'story-body' });
     root.append(
@@ -63,7 +63,13 @@
 
     function startQuiz() {
       var idx = 0, right = 0;
+      const resumed = EG.mobile.restore('quiz');
+      if (resumed) ({ idx, right } = resumed);
+      function checkpoint(position) {
+        EG.mobile.save('quiz', { idx: position, right });
+      }
       function renderQ() {
+        checkpoint(idx);
         var q = st.questions[idx];
         var locked = false;
         var btns = q.options.map(function (o, i) {
@@ -81,6 +87,7 @@
             if (j === q.answer) b.classList.add('correct');
             if (j === i && !ok) b.classList.add('wrong');
           });
+          checkpoint(idx + 1);
           EG.progress.recordAnswer({ itemId: 'story:' + st.id + ':' + idx, type: 'story', correct: ok, userAnswer: q.options[i], expected: q.options[q.answer], noMistake: true, xpFactor: 0.8 });
           var next = h('button', { class: 'btn primary block', onclick: advance }, idx + 1 < st.questions.length ? 'Следующий вопрос' : 'Результат', icon('arrow'));
           foot.replaceChildren(h('div', { class: 'feedback ' + (ok ? 'good' : 'bad') },
@@ -94,19 +101,20 @@
         keyHandler = function (e) { var n = parseInt(e.key, 10); if (n >= 1 && n <= btns.length) { e.preventDefault(); pick(n - 1); } };
         body.replaceChildren(h('div', { class: 'card ex-card enter' },
           h('div', { class: 'row between' }, h('div', { class: 'ex-label' }, icon('book'), 'Вопрос ' + (idx + 1) + ' из ' + st.questions.length),
-            h('button', { class: 'link-btn', onclick: function () { keyHandler = null; showReading(); } }, 'Перечитать диалог')),
+            h('button', { class: 'link-btn', onclick: function () { keyHandler = null; EG.mobile.finish(); showReading(); } }, 'Перечитать диалог')),
           EG.ui.bar(idx / st.questions.length * 100),
           h('p', { class: 'big-ru' }, q.q),
           h('div', { class: 'options' }, btns),
           foot));
       }
-      renderQ();
+      if (idx === st.questions.length) finish(right); else renderQ();
     }
 
     function finish(right) {
+      EG.mobile.finish();
       var score = Math.round(right / st.questions.length * 100);
       var ids = (st.learn || []).map(EG.data.resolve).filter(Boolean);
-      EG.progress.addMinutes(Date.now() - started);
+      EG.progress.addMinutes(EG.mobile.now() - started);
       Promise.all([EG.progress.completeDialogue(st.id, 'story', score), EG.srs.addItems(ids)]).then(function (r) {
         var next = EG.data.stories.filter(function (s) { return s.id !== st.id && !EG.state.dialogues.has(s.id) && EG.util.levelIndex(s.level) <= EG.progress.effectiveLevelIndex() + 1; })[0];
         body.replaceChildren(h('div', { class: 'card finish enter' },
@@ -122,6 +130,7 @@
     }
 
     showReading();
+    if (EG.mobile.restore('quiz')) startQuiz();
     return function () { document.removeEventListener('keydown', onKey); };
   };
 })(window.EG = window.EG || {});

@@ -141,7 +141,7 @@
       id: id, status: 'done', score: Math.max(score, prev ? prev.score || 0 : 0),
       completions: (prev ? prev.completions || 0 : 0) + 1, completedAt: Date.now()
     };
-    return S().saveLesson(rec).then(function () { return addXp(prev ? Math.round(XP.lesson / 3) : XP.lesson); });
+    return Promise.all([S().saveLesson(rec), addXp(prev ? Math.round(XP.lesson / 3) : XP.lesson)]);
   }
 
   function completeDialogue(id, kind, score, naturalness) {
@@ -155,7 +155,7 @@
     t.dialogues += 1;
     var xp = (kind === 'talk' ? XP.talk : XP.dialogue) + Math.round(score / 10);
     if (prev) xp = Math.round(xp / 2);
-    return Promise.all([S().saveDialogue(rec), S().saveToday()]).then(function () { return addXp(xp).then(function () { return xp; }); });
+    return Promise.all([S().saveDialogue(rec), S().saveToday(), addXp(xp)]).then(() => xp);
   }
 
   function addMinutes(ms) {

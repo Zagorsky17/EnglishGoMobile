@@ -70,9 +70,10 @@
     var dlg = EG.dialogue.getDialogue(params[0]);
     if (!dlg) { root.append(EG.ui.empty('dialogues', 'Диалог не найден', null, h('a', { class: 'btn', href: '#/dialogues' }, 'К диалогам'))); return; }
     var run = EG.dialogue.createRun(dlg);
+    const previous = EG.mobile.restore('dialogue');
     var log = h('div', { class: 'chat' });
     var controls = h('div', { class: 'chat-controls' });
-    var started = Date.now();
+    var started = EG.mobile.now();
     var keyHandler = null;
     function onKey(e) { if (keyHandler && !e.metaKey && !e.ctrlKey) keyHandler(e); }
     document.addEventListener('keydown', onKey);
@@ -106,6 +107,7 @@
       keyHandler = null;
       var nodeId = run.nodeId;
       var res = EG.dialogue.choose(run, i);
+      EG.mobile.save('dialogue', run.history.map(step => step.idx));
       var q = res.quality, opt = res.option;
       log.appendChild(userBubble(opt.en, q.tone));
       var good = opt.q === 'best' || opt.q === 'ok';
@@ -140,10 +142,11 @@
     }
 
     function finish() {
+      EG.mobile.finish();
       keyHandler = null;
       var score = EG.dialogue.score(run);
       var ids = EG.dialogue.learnIds(dlg);
-      EG.progress.addMinutes(Date.now() - started);
+      EG.progress.addMinutes(EG.mobile.now() - started);
       Promise.all([EG.progress.completeDialogue(dlg.id, 'dialogue', score), EG.srs.addItems(ids)]).then(function (r) {
         controls.replaceChildren(h('div', { class: 'card finish enter' },
           h('h2', null, 'Диалог завершён'),
@@ -159,7 +162,14 @@
       });
     }
 
-    showNode();
+    for (const index of previous || []) {
+      const node = EG.dialogue.currentNode(run);
+      if (!node?.options?.[index]) break;
+      const res = EG.dialogue.choose(run, index);
+      log.append(npcBubble(node.npc, node.ru, dlg.partner), userBubble(res.option.en, res.quality.tone));
+      if (res.reply) log.appendChild(npcBubble(res.reply, res.replyRu, dlg.partner));
+    }
+    if (run.nodeId) showNode(); else finish();
     return function () { document.removeEventListener('keydown', onKey); };
   };
 
@@ -175,7 +185,9 @@
   function runTalk(root, id) {
     var sc = EG.dialogue.getScenario(id);
     if (!sc) { root.append(EG.ui.empty('talk', 'Сценарий не найден', null, h('a', { class: 'btn', href: '#/talk' }, 'К разговорам'))); return; }
-    var idx = 0, scores = [], nats = [], started = Date.now(), shownAt = 0;
+    const prev = EG.mobile.restore("talk");
+    let answers = prev?.answers || [];
+    var idx = answers.length, scores = prev?.scores || [], nats = prev?.nats || [], started = EG.mobile.now(), shownAt = 0;
     var log = h('div', { class: 'chat' });
     var controls = h('div', { class: 'chat-controls' });
     var keyHandler = null;
@@ -205,7 +217,7 @@
         log.appendChild(npcBubble(turn.npc, turn.npcRu, sc.partner));
         EG.ui.autoSpeak(turn.npc);
       }
-      shownAt = Date.now();
+      shownAt = EG.mobile.now();
       var input = h('textarea', { class: 'input big', rows: 2, maxlength: 500, 'aria-label': 'Ваш ответ по-английски', placeholder: 'Введите то, что сказали…', lang: 'en', autocapitalize: 'sentences', spellcheck: 'false' });
       var hintsBox = h('div', { class: 'options en hidden' });
       var usedHint = false;
@@ -242,13 +254,15 @@
         input.disabled = true;
         controls.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
         keyHandler = null;
-        var ms = Date.now() - shownAt;
+        var ms = EG.mobile.now() - shownAt;
         var tone = ev.correct ? (ev.naturalness >= 75 ? 'good' : 'ok') : ev.partial ? 'warn' : 'bad';
         log.appendChild(userBubble(text, tone));
         var turnScore = ev.correct ? Math.max(60, ev.naturalness) : ev.partial ? 30 : 0;
         if (usedHint) turnScore = Math.round(turnScore * 0.7);
         if (!isRetry) { scores.push(turnScore); nats.push(ev.naturalness || 0); }
         else if (turnScore > scores[scores.length - 1]) { scores[scores.length - 1] = Math.round((scores[scores.length - 1] + turnScore) / 2); }
+        answers[idx] = { text, tone };
+        EG.mobile.save('talk', { answers, scores, nats });
         EG.progress.recordAnswer({
           itemId: 'talk:' + sc.id + ':' + idx, type: 'turn', correct: ev.correct, partial: ev.partial,
           userAnswer: text, expected: turn.better || turn.accepted[0].t, ms: ms, kind: 'turn', prompt: turn.npc,
@@ -292,12 +306,13 @@
     }
 
     function finish() {
+      EG.mobile.finish();
       progressFill.style.width = '100%';
       var score = scores.length ? Math.round(scores.reduce(function (a, b) { return a + b; }, 0) / scores.length) : 0;
       var nat = nats.length ? Math.round(nats.reduce(function (a, b) { return a + b; }, 0) / nats.length) : 0;
       var ids = [];
       sc.turns.forEach(function (t) { EG.dialogue.learnIds(t).forEach(function (id) { if (ids.indexOf(id) < 0) ids.push(id); }); });
-      EG.progress.addMinutes(Date.now() - started);
+      EG.progress.addMinutes(EG.mobile.now() - started);
       if (sc.closing) log.appendChild(npcBubble(sc.closing, sc.closingRu, sc.partner));
       Promise.all([EG.progress.completeDialogue(sc.id, 'talk', score, nat), EG.srs.addItems(ids)]).then(function (r) {
         var others = EG.data.scenarios.filter(function (s) { return s.id !== sc.id && s.level === sc.level && !EG.state.dialogues.has(s.id); });
@@ -318,7 +333,8 @@
       });
     }
 
-    showTurn(false);
+    answers.forEach((a,i) => log.append(npcBubble(sc.turns[i].npc, sc.turns[i].npcRu, sc.partner), userBubble(a.text,a.tone)));
+    if (idx >= sc.turns.length) finish(); else showTurn(false);
     return function () { document.removeEventListener('keydown', onKey); };
   }
 })(window.EG = window.EG || {});

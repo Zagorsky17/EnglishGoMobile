@@ -13,7 +13,10 @@
   }
 
   function navLink(r, cls) {
-    return h('a', { href: '#/' + r.path, class: cls, 'data-nav': r.path }, icon(r.icon), h('span', null, cls === 'bn-item' ? (r.short || r.title) : r.title),
+    return h('a', { href: '#/' + r.path, class: cls, 'data-nav': r.path }, icon(r.icon), cls === 'bn-item' ? [
+        h('span', { class:'long-label' }, r.short || r.title),
+        h('span', { class:'short-label' }, ({ home:'Домой', today:'План' })[r.path] || r.short || r.title)
+      ] : h('span', null, r.title),
       r.path === 'review' ? h('span', { class: 'nav-count', 'data-count': 'review' }) : null,
       r.path === 'mistakes' ? h('span', { class: 'nav-count', 'data-count': 'mistakes' }) : null,
       r.path === 'chats' ? h('span', { class: 'nav-count green', 'data-count': 'chats' }) : null);
@@ -45,6 +48,14 @@
       moreBtn.setAttribute('aria-expanded', String(open));
     } }, icon('more'), h('span', null, 'Ещё'));
     bottom.replaceChildren.apply(bottom, main.map(function (r) { return navLink(r, 'bn-item'); }).concat([moreBtn]));
+    const fit = () => {
+      bottom.classList.remove('crowded');
+      const labels = bottom.querySelectorAll('.long-label');
+      if (Array.from(labels).some(el => el.offsetHeight > 1.8 * parseFloat(getComputedStyle(el).fontSize)))
+        bottom.classList.add('crowded');
+    };
+    new ResizeObserver(() => requestAnimationFrame(fit)).observe(bottom);
+    requestAnimationFrame(fit);
     document.body.appendChild(sheet);
     sheet.addEventListener('click', function (e) { if (e.target === sheet || e.target.closest('a')) { sheet.hidden = true; moreBtn.setAttribute('aria-expanded', 'false'); } });
     window.addEventListener('hashchange', function () { sheet.hidden = true; });

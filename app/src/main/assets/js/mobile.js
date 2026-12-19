@@ -41,6 +41,10 @@
     state = { route: location.hash || '#/home', kind, data };
     return EG.db.put('session', state);
   }
+  function finish() {
+    state = null;
+    return EG.db.put('session', { route:'#/home', kind:'', data:null });
+  }
   function restore(kind) {
     return state && state.route === location.hash && state.kind === kind ? state.data : null;
   }
@@ -75,7 +79,7 @@
     });
   }
   EG.mobile = {
-    call, save, restore, back, pause, resume,
+    call, save, restore, finish, back, pause, resume,
     now: () => (pausedAt || Date.now()) - idle,
     get paused() { return !!pausedAt; },
     start: function (row) {
