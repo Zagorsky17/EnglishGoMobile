@@ -694,11 +694,17 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 .msg-ru { color: var(--muted); }
 .msg-decode { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: .8rem; }
 .msg-decode b { color: var(--accent); }
-.msg-grade { position: absolute; left: -30px; top: 50%; transform: translateY(-50%); width: 22px; height: 22px; border-radius: 50%; border: 0; font-size: .75rem; font-weight: 800; color: #fff; display: inline-flex; align-items: center; justify-content: center; }
-.msg-grade.good { background: var(--good); }
-.msg-grade.ok { background: var(--ok); }
-.msg-grade.warn { background: var(--warn); }
-.msg-grade.bad { background: var(--bad); }
+/* Круг диаметром 22px внутри области нажатия 48 × 48px. */
+.msg-grade {
+  position: absolute; right: 100%; top: 50%; transform: translateY(-50%);
+  width: 48px; height: 48px; padding: 13px; border: 0; border-radius: 50%; background-clip: content-box;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: .75rem; font-weight: 800; line-height: 1; color: #fff;
+}
+.msg-grade.good { background-color: var(--good); }
+.msg-grade.ok { background-color: var(--ok); }
+.msg-grade.warn { background-color: var(--warn); }
+.msg-grade.bad { background-color: var(--bad); }
 .msg-sep { align-self: center; margin: 10px 0 6px; }
 .msg-sep span { background: var(--surface); color: var(--muted); font-size: .75rem; padding: 4px 10px; border-radius: 8px; box-shadow: 0 1px 1px rgba(0,0,0,.06); }
 .chat-note { align-self: center; max-width: 90%; text-align: center; font-size: .82rem; color: var(--text); background: var(--warn-soft); padding: 6px 12px; border-radius: 8px; margin-bottom: 6px; }
@@ -713,9 +719,9 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 .composer-wrap { background: var(--surface); border-top: 1px solid var(--border); }
 .composer { display: flex; align-items: flex-end; gap: 6px; padding: 8px; }
 .composer.disabled { opacity: .55; }
-.composer-input { flex: 1; resize: none; border: 1px solid var(--border); border-radius: 20px; padding: 9px 14px; background: var(--surface-2); max-height: 120px; line-height: 1.35; }
+.composer-input { flex: 1; resize: none; border: 1px solid var(--border); border-radius: 20px; padding: 12px 14px; background: var(--surface-2); max-height: 120px; line-height: 1.35; }
 .composer-input:focus { outline: none; border-color: var(--accent); }
-.composer-btn, .composer-send { width: 40px; height: 40px; border-radius: 50%; border: 0; background: transparent; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.composer-btn, .composer-send { width: 48px; height: 48px; border-radius: 50%; border: 0; background: transparent; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .composer-btn:hover { color: var(--accent); background: var(--surface-2); }
 .composer-send { background: #22c55e; color: #fff; }
 .composer-send:disabled { background: var(--border); }
