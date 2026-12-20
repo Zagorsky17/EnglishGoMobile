@@ -4,7 +4,6 @@
   const base = ['cards','answers','mistakes','lessons','dialogues','stats','meta','games','chats','words'];
   const extra = ['grammar','gtItems','gtDays','ivItems','ivDays'];
   const names = base.concat(extra);
-  const call = (op, args) => EG.mobile.call(op, args);
   let changes = [], scheduled = null, tail = Promise.resolve(), failed = false, replacing = false;
 
   // Все изменения одного ответа, включая расписание и позицию, уходят одной транзакцией.
@@ -17,7 +16,7 @@
         const batch = changes;
         changes = [];
         scheduled = null;
-        return previous.then(() => call('batch', { changes: batch }));
+        return EG.mobile.call('batch', { changes: batch }, previous);
       }).catch(function (err) {
         if (!failed) EG.bus.emit('db-error');
         failed = true;
@@ -27,11 +26,8 @@
     return scheduled;
   }
   function put(section, row) { return queue(['put', section, row]); }
-  function getAll(section) { return call('read', { section }); }
-  async function saveBackup() {
-    await tail;
-    return call('save');
-  }
+  function getAll(section) { return EG.mobile.call('read', { section }, tail); }
+  function saveBackup() { return EG.mobile.call('save', {}, tail); }
 
   function isStr(v) { return typeof v === 'string' && v.length > 0 && v.length < 500; }
   function isDate(v) {
@@ -268,8 +264,7 @@
     if (replacing) throw new Error('Восстановление уже началось.');
     replacing = true;
     try {
-      await tail;
-      await call(op, args);
+      await EG.mobile.call(op, args, tail);
     } catch (error) {
       replacing = false;
       throw error;
@@ -282,7 +277,7 @@
     putMany: (name,rows) => Promise.all(rows.map(r => put(name,r))),
     del: (name,id) => queue(['remove',name,id]),
     clear: name => queue(['clear',name]),
-    lastAnswers: () => call('read', { section:'answers', recent:true }).then(rows => rows.reverse()),
+    lastAnswers: () => EG.mobile.call('read', { section:'answers', recent:true }, tail).then(rows => rows.reverse()),
     pruneAnswers: limit => queue(['prune','answers',limit])
   };
 })(window.EG = window.EG || {});
