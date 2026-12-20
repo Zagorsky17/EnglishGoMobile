@@ -45,6 +45,8 @@ python3 tools/audit-deps.py
 | `EnglishGoMobile.release.store` | Открыть хранилище JKS |
 | `EnglishGoMobile.release.key` | Подписать APK закрытым ключом |
 
+Перед подписью выполните `git fetch --tags origin`. [Проверка APK](../tools/check-apk.sh) сравнивает код и имя версии с локальными метками выпусков, сверяет пакет и перечень разрешений, отклоняет отладочную сборку. При отсутствии меток или повторном номере сборка остановится. Проверить уже выпущенную версию можно командами из раздела «Проверка подписи».
+
 [Сценарий выпуска](../tools/release.sh) завершает сборку до обращения к связке ключей, передаёт пароли `apksigner` через окружение и убирает их после подписи. Запускайте его только из проверенной рабочей копии. Не используйте режим вывода всех команд `bash -x`. Не отправляйте хранилище и пароли в репозиторий, переменные GitHub Actions, журналы или переписку.
 
 Для независимого приложения задайте собственный `applicationId`, создайте отдельный ключ через [мастер Android Studio](https://developer.android.com/studio/publish/app-signing) и подписывайте собственную сборку. Она не сможет обновить официальный пакет EnglishGo.
@@ -70,9 +72,9 @@ test -d /Volumes/OFFLINE && mkdir -m 700 "$dst" &&
 ## Проверка подписи
 
 ```sh
-apksigner verify --verbose --print-certs dist/EnglishGo-v1.0.0.apk
-aapt dump permissions dist/EnglishGo-v1.0.0.apk
-(cd dist && shasum -a 256 -c EnglishGo-v1.0.0.apk.sha256)
+apksigner verify --verbose --print-certs dist/EnglishGo-v1.0.1.apk
+aapt dump permissions dist/EnglishGo-v1.0.1.apk
+(cd dist && shasum -a 256 -c EnglishGo-v1.0.1.apk.sha256)
 ```
 
 В результате `apksigner` должны быть `Verifies` и один подписант. Эталонный SHA-256 сертификата официальной сборки приведён ниже. Сохраните его независимо от APK. Отпечаток сертификата постоянен, контрольная сумма самого APK меняется при выпуске.
@@ -83,7 +85,7 @@ aapt dump permissions dist/EnglishGo-v1.0.0.apk
 
 ## Выпуск обновления
 
-1. Создайте ветку от актуальной `main`. В [app/build.gradle.kts](../app/build.gradle.kts) оставьте `applicationId = "io.github.zagorsky17.englishgo"`. У версии 1.0.0 внутренний номер `2`, номер `1` использовался при проверке обновления. В качестве следующей версии можно указать `versionCode = 3` и `versionName = "1.0.1"`. Для каждого опубликованного APK используйте новый возрастающий [номер версии Android](https://developer.android.com/studio/publish/versioning).
+1. Создайте ветку от актуальной `main`. В [app/build.gradle.kts](../app/build.gradle.kts) оставьте `applicationId = "io.github.zagorsky17.englishgo"`. У версии 1.0.1 внутренний номер `3`. В качестве следующей версии можно указать `versionCode = 4` и `versionName = "1.0.2"`. Для каждого опубликованного APK используйте новый возрастающий [номер версии Android](https://developer.android.com/studio/publish/versioning).
 2. Если меняется база или формат экспорта, добавьте [миграции и тесты](architecture.md#миграции). Обновите отчёт о проверках и инструкцию, откройте PR и дождитесь успешной проверки. Объедините изменения в `main`.
 3. Из чистой рабочей копии нужного коммита выполните сборку на Mac владельца.
 
@@ -97,10 +99,10 @@ tools/release.sh
 Сценарий проверяет идентификатор пакета, формат версии, выравнивание APK, подпись и отпечаток. Он отказывается заменять готовый APK той же версии. За выбор возрастающего `versionCode` отвечает выпускающий. В `dist/` появятся APK и файл `.apk.sha256`. Сохраните для диагностики этой версии также `app/build/outputs/mapping/release/mapping.txt` вне публичной поставки.
 
 4. На тестовом устройстве с предыдущей версией создайте прогресс и экспортируйте копию. Установите новый APK поверх предыдущего и проверьте уровень, статистику, избранное, незавершённое занятие и импорт. При ошибке не удаляйте старый пакет, исправьте причину и повторите проверку.
-5. Опубликуйте проверенную пару файлов в GitHub Releases. Для примера 1.0.1 подготовьте описание выпуска в `/tmp/EnglishGo-1.0.1.md` и выполните команды ниже из того же коммита с авторизованным [GitHub CLI](https://cli.github.com/).
+5. Опубликуйте проверенную пару файлов в GitHub Releases. Для примера 1.0.2 подготовьте описание выпуска в `/tmp/EnglishGo-1.0.2.md` и выполните команды ниже из того же коммита с авторизованным [GitHub CLI](https://cli.github.com/).
 
 ```sh
-v=1.0.1
+v=1.0.2
 (cd dist && shasum -a 256 -c "EnglishGo-v$v.apk.sha256") &&
 gh release create "v$v" "dist/EnglishGo-v$v.apk" "dist/EnglishGo-v$v.apk.sha256" \
   --target "$(git rev-parse HEAD)" --title "EnglishGo $v для Android" \
