@@ -17,11 +17,13 @@
     if (match[2] === '!') return job.reject(new Error(body));
     try { job.resolve(JSON.parse(body)); } catch (e) { job.reject(e); }
   };
-  function call(op, params) {
+  async function call(op, params, previous) {
+    const id = ++next;
+    const raw = JSON.stringify({ ...params, op, id });
+    if (raw.length > 48 * 1024 * 1024) throw new Error('Слишком много данных для одной операции.');
+    // Фиксируем значения до ожидания, чтобы следующий ответ не изменил уже собранный пакет.
+    if (previous) await previous;
     return new Promise(function (resolve, reject) {
-      const id = ++next;
-      const raw = JSON.stringify({ ...params, op, id });
-      if (raw.length > 48 * 1024 * 1024) throw new Error('Слишком много данных для одной операции.');
       waiting.set(id, { resolve, reject });
       try {
         let start = 0;
