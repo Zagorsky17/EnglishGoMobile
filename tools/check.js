@@ -295,11 +295,17 @@ for(let v=1; v<=4; v++) {
   if (!result.ok || result.settings.onlineVoices || !result.stores.words || (v<4 && result.stores.grammar)) err('migration',v);
 }
 if (!EG.db.validateBackup({app:'EnglishGo',schemaVersion:4,stores:{...stores,stats:[{date:'2024-02-29',xp:10}]}}).ok) err('leap year');
-for (const bad of [{cards:[{}]}, {stats:[{date:'oops'}]}, {stats:[{date:'2026-02-29'}]},
+for (const bad of [{cards:[{}]}, {stats:[{date:'oops'}]}, {stats:[{date:'2026-03-01',xp:-3}]},
+  {meta:[{key:'favPhrases',value:[null]}]}, {stats:[{date:'2026-02-29'}]},
   {stats:[{date:'2026-02-28',xp:'x'}]}, {meta:[{key:'lastActiveDate',value:'2025-02-29'}]}, {words:null},
   {meta:[{key:'__proto__',value:1}]}, {gtDays:[{date:'2026-03-01',correct:'nan'}]},
   {games:[{id:'one'},{id:'one'}]}, {grammar:[{id:'fake'}]}]) {
   if (EG.db.validateBackup({app:'EnglishGo',schemaVersion:4,stores:{...stores,...bad}}).ok) err('invalid import',bad);
 }
+if (EG.db.validateBackup({app:'EnglishGo',schemaVersion:3,stores}).ok) err('unexpected sections in v3');
+const many = Array.from({length:5001}, (_,i) => ({ts:i, itemId:'a',correct:true}));
+const history = EG.db.validateBackup({app:'EnglishGo',schemaVersion:4,stores:{...stores,answers:many}});
+if (!history.ok || !history.warnings.length || history.stores.answers.length !== 5000 || history.stores.answers[0].ts !== 1)
+  err('history window');
 console.log(errors ? errors+' ERRORS' : 'OK');
 process.exitCode = errors ? 1 : 0;

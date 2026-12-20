@@ -7,6 +7,7 @@ import android.content.res.Configuration
 import androidx.core.graphics.toColorInt
 import android.net.Uri
 import android.os.Bundle
+import android.os.CancellationSignal
 import android.provider.Settings
 import android.webkit.*
 import android.widget.TextView
@@ -24,17 +25,17 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
 import java.util.concurrent.Executors
 
 private const val ORIGIN = "https://appassets.androidplatform.net"
 private const val PAGE = "$ORIGIN/assets/index.html"
-private const val LIMIT = 24 * 1024 * 1024
 private const val PART = 48000
 
 class MainActivity : ComponentActivity() {
     private var page: WebView? = null
     private val worker = Executors.newSingleThreadExecutor()
+    private val documents = Executors.newSingleThreadExecutor()
+    private var transfer: CancellationSignal? = null
     private val store by lazy { Progress(applicationContext) }
     private val speech by lazy { Speech(applicationContext) }
     private var fileReply: ((String?, String?) -> Unit)? = null
@@ -108,19 +109,19 @@ class MainActivity : ComponentActivity() {
                 return true
             }
         }
-        val builder = StringBuilder()
+        var builder = StringBuilder()
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return errorScreen()
         WebViewCompat.addWebMessageListener(web, "EnglishGo", setOf(ORIGIN)) { view, msg, source, main, proxy ->
             if (!main || view !== page || source.toString() != ORIGIN) return@addWebMessageListener
             val part = msg.data ?: return@addWebMessageListener
-            if (part.length !in 2..PART+1 || builder.length + part.length > 2 * LIMIT + 1) {
-                builder.clear()
+            if (part.length !in 2..PART+1 || builder.length + part.length > 2 * BACKUP_LIMIT + 1) {
+                builder = StringBuilder()
                 return@addWebMessageListener
             }
             builder.append(part, 1, part.length)
             if (part[0] == '+') return@addWebMessageListener
             val raw = builder.toString()
-            builder.clear()
+            builder = if (builder.capacity() > PART) StringBuilder() else builder.clear()
             worker.execute {
                 var id = 0
                 fun reply(value: String? = null, error: String? = null) {
@@ -139,6 +140,12 @@ class MainActivity : ComponentActivity() {
                             store.commit(cmd)
                             if (cmd.getString("op") != "batch") runOnUiThread { speech.online = false }
                             reply()
+                        }
+                        "save" -> {
+                            val snapshot = store.snapshot()
+                            runOnUiThread {
+                                if (page === view && !isDestroyed) chooseFile(snapshot, ::reply)
+                            }
                         }
                         else -> runOnUiThread {
                             if (page === view && !isDestroyed) {
@@ -204,23 +211,22 @@ class MainActivity : ComponentActivity() {
                 window.decorView.setBackgroundColor((if (light) "#f6f7fb" else "#0f1117").toColorInt())
                 reply(null, null)
             }
-            "open", "save" -> {
-                if (fileReply != null) return reply(null, "Завершите выбор файла.")
-                val writing = cmd.getString("op") == "save"
-                val body = if (writing) cmd.getString("text") else null
-                if (body != null && body.toByteArray().size > LIMIT) return reply(null, "Копия превышает 24 МБ.")
-                fileReply = reply
-                exportText = body
-                try {
-                    if (writing) save.launch("EnglishGo-${java.time.LocalDate.now()}.json")
-                    else open.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
-                } catch (e: Exception) {
-                    fileReply = null
-                    exportText = null
-                    throw e
-                }
-            }
+            "open" -> chooseFile(null, reply)
             else -> reply(null, "Неизвестная команда.")
+        }
+    }
+
+    private fun chooseFile(snapshot: String?, reply: (String?, String?) -> Unit) {
+        if (fileReply != null || transfer != null) return reply(null, "Завершите предыдущую операцию с файлом.")
+        fileReply = reply
+        exportText = snapshot
+        try {
+            if (snapshot != null) save.launch("EnglishGo-${java.time.LocalDate.now()}.json")
+            else open.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+        } catch (_: Exception) {
+            fileReply = null
+            exportText = null
+            reply(null, "Системное окно выбора файла недоступно.")
         }
     }
 
@@ -230,28 +236,34 @@ class MainActivity : ComponentActivity() {
         fileReply = null
         exportText = null
         if (uri == null) return respond(null, null)
-        worker.execute {
+        val signal = CancellationSignal()
+        transfer = signal
+        val resolver = applicationContext.contentResolver
+        documents.execute {
+            fun finish(data: String?, error: String?) {
+                runOnUiThread {
+                    if (transfer === signal) {
+                        transfer = null
+                        respond(data, error)
+                    }
+                }
+            }
             try {
                 require(uri.scheme == "content")
-                if (body != null) {
-                    checkNotNull(contentResolver.openOutputStream(uri, "wt")).use { it.write(body.toByteArray()) }
-                    respond("true", null)
-                } else {
-                    val bytes = ByteArrayOutputStream()
-                    checkNotNull(contentResolver.openInputStream(uri)).use { input ->
-                        val buffer = ByteArray(16384)
-                        while (true) {
-                            val count = input.read(buffer)
-                            if (count < 0) break
-                            require(count > 0 && bytes.size() + count <= LIMIT)
-                            bytes.write(buffer, 0, count)
-                        }
+                val mode = if (body == null) "r" else "wt"
+                val result = checkNotNull(resolver.openAssetFileDescriptor(uri, mode, signal)).use { descriptor ->
+                    if (body == null) {
+                        require(descriptor.length <= BACKUP_LIMIT)
+                        descriptor.createInputStream().use(::readBackup)
+                    } else {
+                        descriptor.createOutputStream().bufferedWriter(Charsets.UTF_8).use { it.write(body) }
+                        "true"
                     }
-                    val json = bytes.toByteArray().decodeToString(throwOnInvalidSequence = true).removePrefix("\uFEFF")
-                    respond(JSONObject.quote(json), null)
                 }
+                finish(result, null)
             } catch (_: Exception) {
-                respond(null, "Не удалось прочитать или сохранить файл. Нужен доступный JSON в UTF-8 до 24 МБ.")
+                finish(null, if (body == null) "Не удалось открыть копию. Проверьте формат JSON, кодировку UTF-8 и размер до 24 МиБ."
+                    else "Запись не завершена. Проверьте доступ и свободное место. Сохраните копию заново.")
             }
         }
     }
@@ -273,6 +285,11 @@ class MainActivity : ComponentActivity() {
         page?.evaluateJavascript("window.EG?.mobile?.resume()", null)
     }
     override fun onDestroy() {
+        fileReply = null
+        exportText = null
+        transfer?.cancel()
+        transfer = null
+        documents.shutdownNow()
         speech.close()
         (page?.parent as? FrameLayout)?.removeAllViews()
         page?.destroy()

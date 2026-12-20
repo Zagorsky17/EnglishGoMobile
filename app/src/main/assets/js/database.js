@@ -5,32 +5,32 @@
   const extra = ['grammar','gtItems','gtDays','ivItems','ivDays'];
   const names = base.concat(extra);
   const call = (op, args) => EG.mobile.call(op, args);
-  let changes = [], writing = null, failed = false;
+  let changes = [], scheduled = null, tail = Promise.resolve(), failed = false, replacing = false;
 
   // Все изменения одного ответа, включая расписание и позицию, уходят одной транзакцией.
   function queue(change) {
-    if (failed) return Promise.reject(new Error('Запись приостановлена.'));
+    if (failed || replacing) return Promise.reject(new Error('Запись приостановлена.'));
     changes.push(change);
-    if (!writing) writing = Promise.resolve().then(function () {
-      const batch = changes;
-      changes = [];
-      writing = null;
-      return call('batch', { changes: batch }).catch(function (err) {
+    if (!scheduled) {
+      const previous = tail;
+      scheduled = tail = Promise.resolve().then(function () {
+        const batch = changes;
+        changes = [];
+        scheduled = null;
+        return previous.then(() => call('batch', { changes: batch }));
+      }).catch(function (err) {
+        if (!failed) EG.bus.emit('db-error');
         failed = true;
-        EG.bus.emit('db-error');
         throw err;
       });
-    });
-    return writing;
+    }
+    return scheduled;
   }
   function put(section, row) { return queue(['put', section, row]); }
   function getAll(section) { return call('read', { section }); }
-  async function exportAll() {
-    await writing;
-    const stores = {};
-    for (const section of names) stores[section] = await getAll(section);
-    return { app: 'EnglishGo', schemaVersion: 4, exportedAt: new Date().toISOString(),
-      settings: { ...EG.storage.all(), onlineVoices: false }, stores };
+  async function saveBackup() {
+    await tail;
+    return call('save');
   }
 
   function isStr(v) { return typeof v === 'string' && v.length > 0 && v.length < 500; }
@@ -58,7 +58,7 @@
     if (t === 'number') {
       if (!isNum(value)) return undefined;
       if (key === 'skill') return Math.min(2, Math.max(-2, value));
-      return Math.max(0, value);
+      return value >= 0 ? value : undefined;
     }
     if (t === 'ids') {
       if (!Array.isArray(value)) return undefined;
@@ -216,6 +216,7 @@
     const raw = obj.stores, v = obj.schemaVersion;
     if (Object.keys(raw).some(k => !names.includes(k))) return bad('В файле есть неизвестные разделы.');
     const stores = {}, summary = {}, warnings = [];
+    if (v < 4 && extra.some(k => k in raw)) return bad('Версия файла не соответствует набору разделов.');
     if (v < 4) warnings.push('Прогресс грамматики и неправильных глаголов на устройстве сохранится.');
     for (const name of v === 4 ? names : base) {
       let rows = raw[name];
@@ -223,6 +224,7 @@
       if (Array.isArray(rows) && rows.length > (name === 'words' ? 10000 : name === 'chats' ? 500 : 15000))
         return bad('Превышено допустимое число записей в разделе «' + name + '».');
       if (!Array.isArray(rows)) return bad('Отсутствует или повреждён раздел «' + name + '».');
+      if (name === 'answers' && rows.length > 5000) warnings.push('В истории останутся последние 5 000 ответов. Общие показатели сохранятся.');
       const ids = new Set();
       stores[name] = [];
       for (const r of rows) {
@@ -235,12 +237,17 @@
           return bad('Некорректное число в разделе «' + name + '».');
         if (extra.includes(name) && Object.entries(rec).some(([k,x]) =>
             !['id','date','recent','mistakes'].includes(k) && (!Number.isSafeInteger(x) || x < 0))) return bad('Некорректная статистика занятия.');
+        if (name === 'meta' && Array.isArray(r.value) && rec.value.length !== r.value.length)
+          return bad('В файле есть повреждённые или повторяющиеся избранные записи.');
+        if (name === 'stats' && Object.values(rec).some(x => typeof x === 'number' && x < 0))
+          return bad('Статистика содержит отрицательные значения.');
         const key = name === 'meta' ? rec.key : name === 'mistakes' ? rec.itemId : rec.date || rec.id;
         if (name !== 'answers' && (ids.has(key) || ['constructor','prototype','__proto__'].includes(key))) return bad('Неоднозначный идентификатор в разделе «' + name + '».');
         ids.add(key);
         stores[name].push(rec);
       }
-      summary[name] = rows.length;
+      if (name === 'answers' && rows.length > 5000) stores[name] = stores[name].slice(-5000);
+      summary[name] = stores[name].length;
     }
     if ('settings' in obj && (!obj.settings || typeof obj.settings !== 'object' || Array.isArray(obj.settings))) return bad('Неверные настройки.');
     const settings = obj.settings ? EG.storage.sanitize(obj.settings) : null;
@@ -249,19 +256,29 @@
   }
 
   async function replace(data) {
-    await writing;
     const ops = [['clear','session']];
     for (const name of Object.keys(data.stores)) {
       ops.push(['clear',name]);
       for (const row of data.stores[name]) ops.push(['put',name,row]);
     }
     if (data.settings) ops.push(['put','settings',data.settings]);
-    await call('replace', { changes: ops });
+    return restore('replace', { changes: ops });
+  }
+  async function restore(op, args) {
+    if (replacing) throw new Error('Восстановление уже началось.');
+    replacing = true;
+    try {
+      await tail;
+      await call(op, args);
+    } catch (error) {
+      replacing = false;
+      throw error;
+    }
   }
   EG.db = {
-    SCHEMA_VERSION:4, put, getAll, sanitizeMeta, exportAll, validateBackup, importValidated:replace,
+    SCHEMA_VERSION:4, put, getAll, sanitizeMeta, saveBackup, validateBackup, importValidated:replace,
     wipe: () => replace({ stores: Object.fromEntries(base.map(k => [k, []])) }),
-    undo: () => call('undo'),
+    undo: () => restore('undo'),
     putMany: (name,rows) => Promise.all(rows.map(r => put(name,r))),
     del: (name,id) => queue(['remove',name,id]),
     clear: name => queue(['clear',name]),
