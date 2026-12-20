@@ -115,7 +115,7 @@
     if (reserve.selectedIndex < 0) reserve.selectedIndex = 0;
     const online = h('input', { type:'checkbox', checked:audio.online, onchange: async () => {
       online.disabled = true;
-      await EG.mobile.call('online', { enable:online.checked });
+      await EG.mobile.call('online', { enable:online.checked }).catch(err => EG.ui.toast(err.message, 'bad'));
       await EG.ui.loadVoices();
       EG.router.refresh();
     } });
@@ -153,7 +153,7 @@
           field('Синтезатор речи', engine),
           h('label', { class:'toggle' }, online, h('span', { class:'toggle-ui' }),
             h('span', { class:'toggle-text' }, 'Разрешить онлайн-голоса', h('span', { class:'muted small' },
-              'Синтезатор может отправлять текст своему сервису. Голоса с пометкой «онлайн» появятся в списке, если их поддерживает выбранный синтезатор.'))),
+              'Синтезатор может отправлять текст своему сервису. После смены синтезатора разрешение потребуется снова.'))),
           h('button', { class:'btn ghost sm', onclick: () => EG.mobile.call('voiceSettings') }, 'Настроить голоса Android'),
           voices.length ? h('div', null,
             field('Голос', voiceSelect, 'Используются голоса системы. Офлайн-голоса работают без интернета.'),

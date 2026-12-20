@@ -12,6 +12,14 @@ class SpeechTest {
     private fun voice(name: String, network: Boolean = false) =
         Voice(name, Locale.US, Voice.QUALITY_NORMAL, Voice.LATENCY_NORMAL, network, emptySet())
 
+    @Test fun consentAppliesOnlyToTheSelectedProvider() {
+        assertFalse(consentMatches(null, "tts.a", "tts.a"))
+        assertFalse(consentMatches("", "", ""))
+        assertFalse(consentMatches("tts.a", "tts.b", "tts.b"))
+        assertFalse(consentMatches("tts.a", "tts.a", "tts.b"))
+        assertTrue(consentMatches("tts.a", "tts.a", "tts.a"))
+    }
+
     @Test fun neverUsesNetworkWithoutConsent() {
         val remote = voice("online", true)
         val local = voice("local")

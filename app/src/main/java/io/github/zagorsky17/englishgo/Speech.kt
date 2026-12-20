@@ -18,6 +18,9 @@ internal fun selectVoices(voices: List<Voice>, online: Boolean, preferred: Strin
     return primary to backup
 }
 
+internal fun consentMatches(allowed: String?, provider: String, current: String): Boolean =
+    provider.isNotEmpty() && provider == current && allowed == provider
+
 internal class Speech(private val context: Context) {
     private val handler = Handler(Looper.getMainLooper())
     private val prefs = context.getSharedPreferences("speech", Context.MODE_PRIVATE)
@@ -30,25 +33,39 @@ internal class Speech(private val context: Context) {
     private var listener: ((JSONObject) -> Unit)? = null
     private var voices = emptyList<Voice>()
     private var engine = ""
-    var online: Boolean
-        get() = prefs.getBoolean("online", false)
-        set(value) {
-            stop()
-            prefs.edit { putBoolean("online", value) }
+    private var provider = ""
+    private fun current() = engine.ifEmpty { tts?.defaultEngine.orEmpty() }
+    val consentTarget get() = provider.takeIf { ready && it.isNotEmpty() && it == current() }
+    val online get() = ready && consentMatches(prefs.getString("onlineEngine", null), provider, current())
+
+    fun consent(target: String?): Boolean {
+        stop()
+        val approved = target != null && target == consentTarget
+        prefs.edit {
+            remove("online")
+            putString("onlineEngine", if (approved) target else null)
         }
+        return approved
+    }
+
+    // Дождаться записи на диске перед сменой профиля, даже если процесс сразу завершится.
+    @android.annotation.SuppressLint("UseKtx") // Нужен результат commit(), чтобы при ошибке не заменять профиль.
+    fun revokeBeforeRestore() {
+        check(prefs.edit().remove("online").remove("onlineEngine").commit())
+    }
 
     fun list(requested: String?, result: (JSONObject) -> Unit) {
         val initializing = listener != null
         listener?.invoke(JSONObject())
         listener = result
         val selected = requested ?: prefs.getString("engine", "").orEmpty()
-        if (tts != null && engine == selected && ready) return publish()
+        if (tts != null && engine == selected && ready && current() == provider) return publish()
         if (tts != null && engine == selected && initializing) return
         if (requested != null && requested.isNotEmpty() && tts?.engines?.none { it.name == requested } != false) {
             publish()
             return
         }
-        stop()
+        if (tts != null) consent(null)
         tts?.shutdown()
         voices = emptyList()
         ready = false
@@ -58,7 +75,22 @@ internal class Speech(private val context: Context) {
             handler.post {
                 if (token != generation) return@post
                 ready = status == TextToSpeech.SUCCESS
-                if (ready) prefs.edit { putString("engine", engine) }
+                provider = current()
+                if (ready && tts?.engines?.any { it.name == provider } != true) {
+                    consent(null)
+                    provider = ""
+                    if (engine.isNotEmpty()) {
+                        val waiting = listener
+                        listener = null
+                        list("", waiting ?: {})
+                        return@post
+                    }
+                }
+                if (ready) prefs.edit {
+                    putString("engine", engine)
+                    remove("online")
+                    if (!online) remove("onlineEngine")
+                }
                 publish()
             }
         }, selected.ifEmpty { null })
@@ -92,6 +124,7 @@ internal class Speech(private val context: Context) {
         val service = tts
         val text = data.getString("text")
         if (!ready || service == null || text.isBlank() || text.length > 50000) return result("failed")
+        if (provider.isNotEmpty() && current() != provider) return result("failed")
         val (primary, backup) = selectVoices(voices, online, data.optString("voice"), data.optString("backup"))
             ?: return result("failed")
         val chunks = text.chunked(minOf(TextToSpeech.getMaxSpeechInputLength(), 3000))
@@ -104,6 +137,8 @@ internal class Speech(private val context: Context) {
             pending = { success ->
                 pending = null
                 watchdog?.let(handler::removeCallbacks)
+                watchdog = null
+                service.setOnUtteranceProgressListener(null)
                 ++serial
                 when {
                     success == null -> result("cancel")
