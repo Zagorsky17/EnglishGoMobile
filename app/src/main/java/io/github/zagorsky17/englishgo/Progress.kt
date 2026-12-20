@@ -6,6 +6,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.Instant
 
 internal class Progress(context: Context, name: String = "englishgo.db") :
     SQLiteOpenHelper(context, name, null, 2) {
@@ -49,6 +50,24 @@ internal class Progress(context: Context, name: String = "englishgo.db") :
                 }
                 append(']')
             }
+        }
+    }
+
+    // К моменту выбора файла транзакция уже завершена. Поставщик документов не держит базу.
+    fun snapshot(): String = readableDatabase.transaction(exclusive = false) {
+        val settings = JSONArray(read("settings")).optJSONObject(0) ?: JSONObject()
+        settings.put("onlineVoices", false)
+        val result = StringBuilder()
+        result.append("""{"app":"EnglishGo","schemaVersion":4,"exportedAt":"${Instant.now()}","settings":""")
+        result.append(settings).append(""","stores":{""")
+        for (name in sections - setOf("settings", "session")) {
+            if (result.last() != '{') result.append(',')
+            result.append(JSONObject.quote(name)).append(':').append(read(name))
+            require(result.length <= BACKUP_LIMIT)
+        }
+        result.append("}}").toString().also {
+            require(it.toByteArray().size <= BACKUP_LIMIT)
+            checkBackup(it)
         }
     }
 

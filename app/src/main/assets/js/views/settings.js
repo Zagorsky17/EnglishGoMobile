@@ -40,8 +40,7 @@
   async function doExport() {
     if (!await EG.ui.confirm('Сохранить копию без пароля?', 'Любой, у кого есть файл, сможет прочитать имя, историю ответов и переписки. Выберите надёжное место для хранения.', 'Выбрать файл')) return;
     try {
-      const text = JSON.stringify(await EG.db.exportAll());
-      if (await EG.mobile.call('save', { text })) {
+      if (await EG.db.saveBackup()) {
         await EG.state.setMeta('lastExportTs', Date.now());
         EG.ui.toast('Копия сохранена', 'good');
       }
@@ -50,9 +49,8 @@
 
   async function doImport() {
     try {
-      const text = await EG.mobile.call('open');
-      if (text == null) return;
-      const obj = JSON.parse(text);
+      const obj = await EG.mobile.call('open');
+      if (obj == null) return;
       var res = EG.db.validateBackup(obj);
       if (!res.ok) {
         EG.ui.modal({ title: 'Файл не подходит', body: h('div', null,
@@ -86,12 +84,18 @@
         actions: [{ label: 'Отмена', value: false }, { label: 'Восстановить', value: true, primary: true }]
       }).then(function (ok) {
         if (!ok) return;
-        EG.db.importValidated(res).then(restart).catch(e => EG.ui.toast(e.message, 'bad'));
+        restore(() => EG.db.importValidated(res));
       });
     } catch (e) { EG.ui.toast(e instanceof SyntaxError ? 'Файл повреждён. Прогресс не изменён.' : e.message, 'bad'); }
   }
 
-  function restart() {
+  async function restore(operation) {
+    const blocker = h('div', { class:'overlay show' },
+      h('div', { class:'modal', role:'status' }, 'Сохранение данных…'));
+    document.body.appendChild(blocker);
+    try { await operation(); }
+    catch (e) { blocker.remove(); EG.ui.toast(e.message, 'bad'); return; }
+
     history.replaceState(null, '', '#/home');
     location.reload();
   }
@@ -166,9 +170,9 @@
           h('button', { class: 'btn primary', onclick: doExport }, icon('download'), 'Экспорт прогресса'),
           h('button', { class: 'btn ghost', onclick: doImport }, icon('upload'), 'Импорт прогресса'),
           EG.state.hasUndoImport ? h('button', { class: 'btn ghost', onclick: function () {
-            EG.ui.confirm('Отменить последний импорт или сброс?', 'Будут восстановлены данные, которые были до него.', 'Отменить импорт').then(function (ok) {
+            EG.ui.confirm('Отменить последний импорт или сброс?', 'Вернутся данные до импорта или сброса. Все ответы и изменения после него будут потеряны.', 'Отменить импорт').then(function (ok) {
               if (!ok) return;
-              EG.db.undo().then(restart).catch(e => EG.ui.toast(e.message, 'bad'));
+              restore(EG.db.undo);
             });
           } }, 'Отменить последний импорт / сброс') : null),
         h('p', { class:'muted small' }, 'JSON включает все разделы. Настройку онлайн-голосов нужно включать отдельно. Импорт и сброс можно отменить до следующей замены данных.')),
@@ -178,8 +182,7 @@
         h('button', { class: 'btn danger', onclick: function () {
           EG.ui.confirm('Сбросить прогресс основных разделов?', 'Сброс можно будет отменить сразу после него, но надёжнее сначала сделать экспорт.', 'Сбросить', true).then(function (ok) {
             if (!ok) return;
-            EG.db.wipe().then(restart)
-              .catch(function (e) { EG.ui.toast('Не удалось сбросить: ' + e.message, 'bad'); });
+            restore(EG.db.wipe);
           });
         } }, icon('trash'), 'Сбросить прогресс')),
       h('p', { class: 'muted small center' }, 'EnglishGo · работает полностью офлайн · формат данных v' + EG.db.SCHEMA_VERSION));
