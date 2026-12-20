@@ -42,11 +42,15 @@ class MainActivity : ComponentActivity() {
     private var exportText: String? = null
     private val save = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { file(it) }
     private val open = registerForActivityResult(ActivityResultContracts.OpenDocument()) { file(it) }
+    private var consentDialog: AlertDialog? = null
+    private var foreground = false
+    private var pauseCount = 0
     private var restarted = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (android.os.Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
         onBackPressedDispatcher.addCallback(this) {
             val view = page
             if (view == null) finish() else view.evaluateJavascript("window.EG?.mobile?.back()") {
@@ -66,12 +70,17 @@ class MainActivity : ComponentActivity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun showPage() {
-        if (WebView.getCurrentWebViewPackage() == null) return errorScreen()
-        WebView.setWebContentsDebuggingEnabled(applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0)
+        val debug = applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
+        val web = try {
+            if (WebView.getCurrentWebViewPackage() == null ||
+                !WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return errorScreen()
+            WebView.setWebContentsDebuggingEnabled(debug)
+            WebView(this)
+        } catch (_: RuntimeException) { return errorScreen() }
         val assets = WebViewAssetLoader.Builder().addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this)).build()
-        val web = try { WebView(this) } catch (_: RuntimeException) { return errorScreen() }
         page = web
         web.isSaveEnabled = false
+        web.importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
         web.settings.apply {
             javaScriptEnabled = true
             blockNetworkLoads = true
@@ -83,6 +92,9 @@ class MainActivity : ComponentActivity() {
             textZoom = zoom()
         }
         CookieManager.getInstance().setAcceptCookie(false)
+        if (!debug) web.webChromeClient = object : WebChromeClient() {
+            override fun onConsoleMessage(message: ConsoleMessage) = true
+        }
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) =
                 !request.isForMainFrame || request.url.toString().substringBefore('#') != PAGE
@@ -99,6 +111,8 @@ class MainActivity : ComponentActivity() {
 
             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
                 page = null
+                consentDialog?.cancel()
+                cancelFile()
                 speech.stop()
                 (view.parent as? FrameLayout)?.removeView(view)
                 view.destroy()
@@ -110,7 +124,6 @@ class MainActivity : ComponentActivity() {
             }
         }
         var builder = StringBuilder()
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return errorScreen()
         WebViewCompat.addWebMessageListener(web, "EnglishGo", setOf(ORIGIN)) { view, msg, source, main, proxy ->
             if (!main || view !== page || source.toString() != ORIGIN) return@addWebMessageListener
             val part = msg.data ?: return@addWebMessageListener
@@ -122,6 +135,8 @@ class MainActivity : ComponentActivity() {
             if (part[0] == '+') return@addWebMessageListener
             val raw = builder.toString()
             builder = if (builder.capacity() > PART) StringBuilder() else builder.clear()
+            val epoch = if (foreground) pauseCount else -1
+            fun active() = foreground && epoch == pauseCount
             worker.execute {
                 var id = 0
                 fun reply(value: String? = null, error: String? = null) {
@@ -137,19 +152,29 @@ class MainActivity : ComponentActivity() {
                     when (cmd.getString("op")) {
                         "read" -> reply(store.read(cmd.getString("section"), cmd.optBoolean("recent")))
                         "batch", "replace", "undo" -> {
+                            if (cmd.getString("op") != "batch") {
+                                runOnUiThread { consentDialog?.cancel(); speech.stop() }
+                                speech.revokeBeforeRestore()
+                            }
                             store.commit(cmd)
-                            if (cmd.getString("op") != "batch") runOnUiThread { speech.online = false }
                             reply()
                         }
                         "save" -> {
                             val snapshot = store.snapshot()
                             runOnUiThread {
-                                if (page === view && !isDestroyed) chooseFile(snapshot, ::reply)
+                                if (page === view && !isDestroyed) {
+                                    if (active()) chooseFile(snapshot, ::reply)
+                                    else reply()
+                                }
                             }
                         }
                         else -> runOnUiThread {
                             if (page === view && !isDestroyed) {
-                                try { system(cmd, ::reply) }
+                                val op = cmd.getString("op")
+                                if (!active() && (op == "speak" || op == "open" || op == "voiceSettings" ||
+                                    (op == "online" && cmd.optBoolean("enable")))) {
+                                    reply(if (op == "speak") JSONObject.quote("cancel") else null)
+                                } else try { system(cmd, ::reply) }
                                 catch (_: Exception) { reply(null, "Системная функция недоступна.") }
                             }
                         }
@@ -189,14 +214,23 @@ class MainActivity : ComponentActivity() {
             "speak" -> speech.speak(cmd) { reply(JSONObject.quote(it), null) }
             "stop" -> { speech.stop(); reply(null, null) }
             "online" -> {
+                val target = speech.consentTarget
                 if (!cmd.getBoolean("enable")) {
-                    speech.online = false
+                    consentDialog?.cancel()
+                    speech.consent(null)
                     reply("false", null)
-                } else AlertDialog.Builder(this).setTitle("Разрешить онлайн-голоса?")
-                    .setMessage("Выбранный синтезатор может передавать текст для озвучки своему сервису. Возможен расход мобильного трафика.")
-                    .setPositiveButton("Разрешить") { _, _ -> speech.online = true; reply("true", null) }
-                    .setNegativeButton("Отмена") { _, _ -> reply("false", null) }
-                    .setOnCancelListener { reply("false", null) }.show()
+                } else if (target == null || consentDialog != null) {
+                    reply(null, "Сначала выберите доступный синтезатор речи.")
+                } else {
+                    consentDialog = AlertDialog.Builder(this).setTitle("Разрешить онлайн-голоса?")
+                        .setMessage("Синтезатор $target может отправлять текст для озвучки своему сервису. Возможен расход мобильного трафика.")
+                        .setPositiveButton("Разрешить") { dialog, _ ->
+                            reply((dialog === consentDialog && foreground && speech.consent(target)).toString(), null)
+                        }
+                        .setNegativeButton("Отмена") { _, _ -> reply("false", null) }
+                        .setOnCancelListener { reply("false", null) }
+                        .setOnDismissListener { if (it === consentDialog) consentDialog = null }.show()
+                }
             }
             "voiceSettings" -> {
                 runCatching { startActivity(Intent("com.android.settings.TTS_SETTINGS")) }
@@ -273,7 +307,18 @@ class MainActivity : ComponentActivity() {
         super.onConfigurationChanged(newConfig)
         page?.settings?.textZoom = zoom()
     }
+    override fun onStart() {
+        super.onStart()
+        page?.resumeTimers()
+    }
+    override fun onStop() {
+        page?.pauseTimers()
+        super.onStop()
+    }
     override fun onPause() {
+        foreground = false
+        pauseCount++
+        consentDialog?.cancel()
         page?.evaluateJavascript("window.EG?.mobile?.pause()", null)
         speech.stop()
         page?.onPause()
@@ -281,14 +326,19 @@ class MainActivity : ComponentActivity() {
     }
     override fun onResume() {
         super.onResume()
+        foreground = true
         page?.onResume()
         page?.evaluateJavascript("window.EG?.mobile?.resume()", null)
     }
-    override fun onDestroy() {
+    private fun cancelFile() {
         fileReply = null
         exportText = null
         transfer?.cancel()
         transfer = null
+    }
+    override fun onDestroy() {
+        cancelFile()
+        consentDialog?.dismiss()
         documents.shutdownNow()
         speech.close()
         (page?.parent as? FrameLayout)?.removeAllViews()

@@ -63,14 +63,14 @@
   }
   function pause() {
     if (pausedAt) return;
-    pausedAt = Date.now();
+    pausedAt = performance.now();
     document.documentElement.classList.add('paused');
     EG.ui.stopSpeech();
     EG.bus.emit('pause');
   }
   function resume() {
     if (!pausedAt) return;
-    idle += Date.now() - pausedAt;
+    idle += performance.now() - pausedAt;
     pausedAt = 0;
     document.documentElement.classList.remove('paused');
     EG.bus.emit('resume');
@@ -80,7 +80,7 @@
   }
   EG.mobile = {
     call, save, restore, finish, back, pause, resume,
-    now: () => (pausedAt || Date.now()) - idle,
+    now: () => (pausedAt || performance.now()) - idle,
     get paused() { return !!pausedAt; },
     start: function (row) {
       if (row && /^#\/[a-z]+(?:\/[A-Za-z0-9._%~-]+)*$/.test(row.route)) {
