@@ -8,7 +8,7 @@
     'lesson/' + EG.data.lessons[0].id, 'dialogue/' + EG.data.dialogues[0].id,
     'story/' + EG.data.stories[0].id, 'text/' + EG.data.texts[0].id,
     'convo/' + EG.data.convos[0].id, 'session/today', 'chat/jake',
-    ...Object.keys(EG.games.byId).map(k => 'game/' + k), 'vocab/play/mix',
+    ...Object.keys(EG.games.byId).map(k => 'game/' + k), 'vocab/play/mix', 'vocab/all', 'vocab/level/A1', 'vocab/unit/A1/1',
     'grammar/mix', 'gtoday/start', 'iverbs/start', 'talk/' + EG.data.scenarios[0].id,
     'lesson/' + EG.data.lessons[0].id + '/start'
   ]);
