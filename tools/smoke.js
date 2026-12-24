@@ -8,7 +8,7 @@
     'lesson/' + EG.data.lessons[0].id, 'dialogue/' + EG.data.dialogues[0].id,
     'story/' + EG.data.stories[0].id, 'text/' + EG.data.texts[0].id,
     'convo/' + EG.data.convos[0].id, 'session/today', 'chat/jake',
-    ...Object.keys(EG.games.byId).map(k => 'game/' + k), 'vocab/play/mix', 'vocab/all', 'vocab/level/A1', 'vocab/unit/A1/1', 'vocab/all/A1/1',
+    ...Object.keys(EG.games.byId).map(k => 'game/' + k), 'vocab/play/mix', 'vocab/all', 'vocab/level/A1', 'vocab/all/A1', 'vocab/unit/A1/1', 'vocab/all/A1/1',
     'grammar/mix', 'gtoday/start', 'iverbs/start', 'talk/' + EG.data.scenarios[0].id,
     'lesson/' + EG.data.lessons[0].id + '/start'
   ]);
@@ -24,6 +24,10 @@
       // Экраны с чтением из базы могут отрисоваться позже первого кадра.
       for (let i = 0; i < 15 && !view.innerText.trim(); i++) await wait(100);
       const content = view.innerText;
+      if (route === 'vocab/level/A1' && !view.querySelector('.vocab-plan a.primary[href="#/vocab/all/A1"]'))
+        errors.push('Нет кнопки для всех слов A1');
+      if (route === 'vocab/all/A1' && !view.querySelector('.player-top a[href="#/vocab/level/A1"]'))
+        errors.push('Нет возврата на уровень A1');
       if (content.length < 8 || /Что-то пошло не так|не найден|не удалось сохранить/i.test(content))
         errors.push(route + ' — ' + content.slice(0, 120));
       if (document.documentElement.scrollWidth > innerWidth + 1) errors.push(route + ' — ширина');
