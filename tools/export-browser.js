@@ -1,8 +1,8 @@
-/* Выполните в открытой вкладке браузерного EnglishGo 1.0.0 или 1.1.0, когда занятие завершено. */
+/* Выполните в открытой вкладке браузерного EnglishGo 1.0.0, 1.1.0 или 1.1.1, когда занятие завершено. */
 (async function () {
   'use strict';
   if (!window.EG?.db?.persistent || !EG.instance.active || EG.db.SCHEMA_VERSION !== 3)
-    throw Error('Откройте активную вкладку EnglishGo 1.0.0 или 1.1.0 с доступом к IndexedDB.');
+    throw Error('Откройте активную вкладку EnglishGo 1.0.0, 1.1.0 или 1.1.1 с доступом к IndexedDB.');
   const result = await EG.db.exportAll();
   const catalog = await indexedDB.databases();
   async function copy(dbName, mapping) {
