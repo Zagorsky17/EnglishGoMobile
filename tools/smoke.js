@@ -57,6 +57,8 @@
         await wait(100);
         if (document.activeElement.matches('textarea, input')) errors.push(route + ' — клавиатура при выборе варианта');
       }
+      if (route === 'settings' && !/EnglishGo · версия \d+\.\d+\.\d+/.test(content))
+        errors.push('Не видна версия приложения в настройках');
       if (route === 'grammar' && !view.querySelector('.gr-test a[href="#/grammar/tense-test"]'))
         errors.push('Нет входа в тест по временам');
       if (route === 'grammar/tense-test' && (view.querySelectorAll('.option').length !== 4 ||
