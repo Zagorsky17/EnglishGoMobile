@@ -29,7 +29,7 @@
 .iv-group-head h2 { margin: 0; font-size: 1.15rem; }
 .iv-rule { margin: 6px 0 12px; color: var(--muted); line-height: 1.45; }
 
-.iv-row { display: grid; grid-template-columns: 1.4fr 1fr 1fr 40px; gap: 10px; align-items: center; padding: 8px 4px; border-top: 1px solid var(--border); }
+.iv-row { display: grid; grid-template-columns: 1.4fr 1fr 1fr 48px; gap: 10px; align-items: center; padding: 8px 4px; border-top: 1px solid var(--border); }
 .iv-head { border-top: 0; padding-top: 0; font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
 .iv-c { min-width: 0; }
 .iv-base { display: flex; flex-direction: column; gap: 1px; }
@@ -39,7 +39,7 @@
 .iv-row .iv-hide { font-weight: 600; font-size: 1.02rem; color: var(--accent); }
 .iv-say { display: flex; justify-content: flex-end; }
 
-.iv-quiz .iv-hide:not(.iv-shown) { position: relative; display: inline-block; min-width: 70px; cursor: pointer; border-radius: 6px; }
+.iv-quiz .iv-hide:not(.iv-shown) { position: relative; display: inline-flex; align-items: center; width: 100%; min-height: 48px; cursor: pointer; border-radius: 6px; }
 .iv-quiz .iv-hide:not(.iv-shown) > * { filter: blur(6px); opacity: .5; user-select: none; pointer-events: none; }
 .iv-quiz .iv-hide:not(.iv-shown)::after { content: "?"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-weight: 700; color: var(--accent); }
 .iv-quiz .iv-hide:not(.iv-shown):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -100,7 +100,7 @@ mark.iv-key { background: var(--mark); color: inherit; padding: 0 2px; border-ra
 
 @media (max-width: 760px) {
   .iv-tips-grid, .iv-method-grid { grid-template-columns: 1fr; }
-  .iv-row { grid-template-columns: 1.3fr 1fr 1fr 32px; gap: 6px; }
+  .iv-row { grid-template-columns: 1.3fr 1fr 1fr 48px; gap: 6px; }
   .iv-head { font-size: .62rem; }
   .iv-row .iv-hide, .iv-en { font-size: .95rem; }
   .iv-q { font-size: 1.5rem; }
@@ -109,4 +109,7 @@ mark.iv-key { background: var(--mark); color: inherit; padding: 0 2px; border-ra
 }
 @media (max-width: 420px) {
   .iv-inputs { grid-template-columns: 1fr; }
+  .iv-row { grid-template-columns: 1fr 1fr 48px; padding-inline: 0; }
+  .iv-row .iv-c:first-child { grid-column: span 2; flex-flow: row wrap; align-items: baseline; gap: 2px 8px; }
+  .iv-row .iv-c:last-child { grid-area: 1 / 3 / 3 / 4; }
 }

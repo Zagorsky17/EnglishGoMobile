@@ -77,13 +77,19 @@
     window.scrollTo(0, 0);
     Promise.resolve()
       .then(function () { return EG.views[p.name](viewEl, p.params); })
-      .then(function (fn) { if (token === renderToken) cleanup = fn || null; else if (typeof fn === 'function') fn(); })
+      .then(function (fn) {
+        if (token !== renderToken) { if (typeof fn === 'function') fn(); return; }
+        cleanup = fn || null;
+        // Один маршрут может показывать и список, и занятие со своей кнопкой выхода.
+        document.body.classList.toggle('training', !!viewEl.querySelector('.player, .game, .messenger, .gr-run, .gt-run, .iv-run'));
+      })
       .catch(function (err) {
         console.error(err);
+        if (token !== renderToken) return;
+        document.body.classList.remove('training');
         viewEl.replaceChildren(EG.ui.empty('mistakes', 'Что-то пошло не так', String(err && err.message || err)));
       });
     viewEl.focus({ preventScroll: true });
-    document.body.classList.toggle('training', /^(game|chat|session)$/.test(p.name) || p.params.includes('start'));
   }
 
   EG.router = {

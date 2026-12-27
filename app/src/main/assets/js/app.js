@@ -42,23 +42,39 @@
     var more = routes.filter(function (r) { return r.nav === 'side'; });
     var sheet = h('div', { class: 'sheet', id: 'more-sheet', hidden: true },
       h('div', { class: 'sheet-inner' }, navList(more, 'sheet-item')));
-    var moreBtn = h('button', { class: 'bn-item', type: 'button', 'data-nav-more': '', 'aria-expanded': 'false', onclick: function () {
-      var open = sheet.hidden;
+    function showMenu(open) {
       sheet.hidden = !open;
       moreBtn.setAttribute('aria-expanded', String(open));
-    } }, icon('more'), h('span', null, 'Ещё'));
+    }
+    var moreBtn = h('button', { class: 'bn-item', type: 'button', 'data-nav-more': '', 'aria-controls': 'more-sheet',
+      'aria-expanded': 'false', onclick: function () { showMenu(sheet.hidden); } }, icon('more'), h('span', null, 'Ещё'));
     bottom.replaceChildren.apply(bottom, main.map(function (r) { return navLink(r, 'bn-item'); }).concat([moreBtn]));
     const fit = () => {
+      // textZoom в WebView увеличивает шрифт, но не размеры сетки в rem.
+      const doc = document.documentElement;
+      doc.classList.toggle('large-text', parseFloat(getComputedStyle(doc).fontSize) > 20);
       bottom.classList.remove('crowded');
       const labels = bottom.querySelectorAll('.long-label');
       if (Array.from(labels).some(el => el.offsetHeight > 1.8 * parseFloat(getComputedStyle(el).fontSize)))
         bottom.classList.add('crowded');
+      doc.style.setProperty('--nav-height', bottom.offsetHeight + 'px');
+      if (!bottom.offsetHeight) showMenu(false);
     };
     new ResizeObserver(() => requestAnimationFrame(fit)).observe(bottom);
+    window.addEventListener('resize', function () {
+      // При повороте с открытой клавиатурой Android иногда оставляет видимой только часть поля.
+      requestAnimationFrame(function () {
+        var field = document.activeElement;
+        if (!field || !field.matches('.input')) return;
+        var rect = field.getBoundingClientRect();
+        if (rect.top < 0 || rect.bottom > innerHeight - bottom.offsetHeight)
+          field.scrollIntoView({ block: 'center' });
+      });
+    });
     requestAnimationFrame(fit);
     document.body.appendChild(sheet);
-    sheet.addEventListener('click', function (e) { if (e.target === sheet || e.target.closest('a')) { sheet.hidden = true; moreBtn.setAttribute('aria-expanded', 'false'); } });
-    window.addEventListener('hashchange', function () { sheet.hidden = true; });
+    sheet.addEventListener('click', function (e) { if (e.target === sheet || e.target.closest('a')) showMenu(false); });
+    window.addEventListener('hashchange', function () { showMenu(false); });
   }
 
   /** Что означают 🔥 и ⚡ в сайдбаре — цифры без подписи никому ни о чём не говорят. */

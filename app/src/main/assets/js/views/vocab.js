@@ -62,7 +62,7 @@
         h('h3', { class: 'card-title' }, learned ? 'Все слова выучены' : 'Общий режим · A1–C1'),
         h('p', { class: 'muted' }, learned
           ? 'Повторяйте в любое время. Если ошибётесь, слово вернётся в изучение.'
-          : 'Выбирайте перевод слов из всех блоков. После ошибки слово появится снова в этом занятии.'),
+          : 'Слова всех уровней вперемешку. Ошибки повторим в этом же занятии.'),
         h('p', { class: 'muted small' }, 'До ' + WT().SESSION_SIZE + ' слов за занятие · начато сегодня ' + today)),
       h('div', { class: 'row gap wrap' },
         practiceButton('#/vocab/all', learned),
@@ -82,14 +82,14 @@
     }));
 
     root.append(
-      EG.ui.pageHead('Словарный запас', all.total + ' слов. Прогресс общий для словаря, уровней и блоков.'),
+      EG.ui.pageHead('Словарный запас', all.total + ' слов · общий прогресс во всех режимах'),
       h('section', { class: 'card vocab-summary' },
         EG.ui.ring(all.total ? all.learned / all.total * 100 : 0, (all.total ? Math.floor(all.learned / all.total * 100) : 0) + '%', 'словаря'),
         h('div', { class: 'finish-nums' },
           h('div', null, h('strong', null, all.learned), h('span', null, 'выучено')),
           h('div', null, h('strong', null, all.learning), h('span', null, 'изучается')),
           h('div', null, h('strong', null, due), h('span', null, 'к повторению')),
-          h('div', null, h('strong', null, all.fresh), h('span', null, 'ещё не встречались')))),
+          h('div', null, h('strong', null, all.fresh), h('span', null, 'новых')))),
       plan,
       h('div', { class: 'row between wrap' },
         h('h2', { class: 'section-title' }, 'Уровни и блоки'),
@@ -368,6 +368,7 @@
     }
 
     function show() {
+      window.scrollTo(0, 0);
       EG.ui.stopSpeech();
       keyHandler = null;
       foot.replaceChildren();
@@ -425,7 +426,7 @@
         if (n >= 1 && n <= q.options.length) { e.preventDefault(); pick(n - 1); }
       };
 
-      stage.replaceChildren(h('div', { class: 'card ex-card word-q enter' },
+      stage.replaceChildren(h('div', { class: 'card ex-card word-q word-choice enter' },
         h('div', { class: 'row between' },
           h('p', { class: 'prompt' }, listen ? 'Прослушайте и выберите перевод' : item.first ? 'Новое слово: как переводится?' : en ? 'Как переводится?' : 'Как сказать по-английски?'),
           badges(w)),
@@ -448,7 +449,7 @@
       function drawMask() { maskEl.textContent = WT().mask(w.en, hints); }
       drawMask();
       var input = h('input', { class: 'input big type-input', type: 'text', lang: 'en', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false',
-        placeholder: 'Напишите по-английски…', 'aria-label': 'Ответ по-английски' });
+        placeholder: 'Ваш ответ', 'aria-label': 'Ответ по-английски', enterkeyhint: 'done' });
       var hintBtn = h('button', { class: 'btn ghost sm', type: 'button', onclick: function () {
         if (hints < letters) { hints++; drawMask(); }
         input.focus();

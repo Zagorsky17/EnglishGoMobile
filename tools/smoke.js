@@ -8,8 +8,8 @@
     'lesson/' + EG.data.lessons[0].id, 'dialogue/' + EG.data.dialogues[0].id,
     'story/' + EG.data.stories[0].id, 'text/' + EG.data.texts[0].id,
     'convo/' + EG.data.convos[0].id, 'session/today', 'chat/jake',
-    ...Object.keys(EG.games.byId).map(k => 'game/' + k), 'vocab/play/mix', 'vocab/all', 'vocab/level/A1', 'vocab/all/A1', 'vocab/unit/A1/1', 'vocab/all/A1/1',
-    'grammar/mix', 'gtoday/start', 'iverbs/start', 'talk/' + EG.data.scenarios[0].id,
+    ...Object.keys(EG.games.byId).map(k => 'game/' + k), 'vocab/play/mix', 'vocab/play/type', 'vocab/all', 'vocab/level/A1', 'vocab/all/A1', 'vocab/unit/A1/1', 'vocab/all/A1/1',
+    'grammar/mix', 'grammar/tense-test', 'gtoday/start', 'iverbs/start', 'talk/' + EG.data.scenarios[0].id,
     'lesson/' + EG.data.lessons[0].id + '/start'
   ]);
   const errors = [];
@@ -31,9 +31,58 @@
       if (content.length < 8 || /Что-то пошло не так|не найден|не удалось сохранить/i.test(content))
         errors.push(route + ' — ' + content.slice(0, 120));
       if (document.documentElement.scrollWidth > innerWidth + 1) errors.push(route + ' — ширина');
+      if (view.querySelector('.player') && document.querySelector('#bottom-nav').offsetHeight)
+        errors.push(route + ' — панель навигации в занятии');
+      const intro = view.querySelector('.ex-intro .big-phrase');
+      if (intro && intro.getBoundingClientRect().top < 0) errors.push(route + ' — скрыто начало фразы');
+      const quiz = view.querySelector('.story-actions .primary');
+      if (quiz) {
+        quiz.scrollIntoView();
+        quiz.click();
+        await wait(300);
+        const question = view.querySelector('.ex-card .ex-label')?.getBoundingClientRect();
+        if (!question || question.top < 0 || question.top >= innerHeight)
+          errors.push(route + ' — начало задания вне экрана');
+      }
+      for (const el of view.querySelectorAll('.option, .icon-btn, .back-link, .pass-toggle, .type-input, .toggle')) {
+        if (el.offsetWidth && (el.offsetWidth < 48 || el.offsetHeight < 48))
+          errors.push(route + ' — малая область нажатия ' + el.className);
+      }
+      if (route.startsWith('talk/') || route.startsWith('chat/')) {
+        // При первом открытии чата собеседник ещё печатает. Повторный вход открывает готовую реплику.
+        if (route.startsWith('chat/')) await go(route);
+        if (document.activeElement.matches('textarea, input')) errors.push(route + ' — автоматический ввод');
+        const choices = view.querySelector('.chat-controls .btn.ghost, [aria-label="Варианты ответа"]');
+        choices?.click();
+        await wait(100);
+        if (document.activeElement.matches('textarea, input')) errors.push(route + ' — клавиатура при выборе варианта');
+      }
+      if (route === 'grammar' && !view.querySelector('.gr-test a[href="#/grammar/tense-test"]'))
+        errors.push('Нет входа в тест по временам');
+      if (route === 'grammar/tense-test' && (view.querySelectorAll('.option').length !== 4 ||
+          !view.querySelector('.gr-q mark') || document.querySelector('#bottom-nav').offsetHeight))
+        errors.push('Не удалось открыть задание на определение времени');
+      if (route === 'vocab') {
+        const label = view.querySelector('.ring-label').getBoundingClientRect();
+        const stats = view.querySelector('.finish-nums').getBoundingClientRect();
+        if (label.right > stats.left + 1 && label.bottom > stats.top + 1)
+          errors.push('Подпись прогресса перекрывает статистику');
+      }
     }
 
     await go('home');
+    const more = document.querySelector('[data-nav-more]');
+    if (more.offsetWidth) {
+      more.click();
+      await wait(250);
+      const menu = document.querySelector('.sheet-inner');
+      const settings = menu.querySelector('[data-nav="settings"]');
+      menu.scrollTop = menu.scrollHeight;
+      if (!settings.offsetWidth || settings.getBoundingClientRect().bottom > more.parentNode.getBoundingClientRect().top + 1)
+        errors.push('Панель навигации закрывает настройки');
+      EG.mobile.back();
+      if (more.getAttribute('aria-expanded') !== 'false') errors.push('Меню не закрылось');
+    }
     for (const item of document.querySelectorAll('.nav-item, .bn-item')) {
       if (item.clientWidth && (item.scrollHeight > item.clientHeight + 1 || item.scrollWidth > item.clientWidth + 1))
         errors.push('Подпись не помещается — ' + item.innerText);

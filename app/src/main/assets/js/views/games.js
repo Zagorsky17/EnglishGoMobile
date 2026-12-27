@@ -159,6 +159,7 @@
     /* ---------- вопросы (все игры, кроме «пар») ---------- */
     function nextQuestion() {
       if (st.over) return;
+      window.scrollTo(0, 0);
       var q = question || EG.games.GEN[g.id]();
       question = q;
       checkpoint();
@@ -313,6 +314,7 @@
 
     /* ---------- «Сленг-пары» ---------- */
     function pairsGame() {
+      window.scrollTo(0, 0);
       var round = question || EG.games.pairsRound(6);
       question = round;
       checkpoint();
@@ -368,6 +370,7 @@
 
     /** Разбор собранного раунда: переводы пар, общий таймер на паузе. */
     function pairsReview(round) {
+      window.scrollTo(0, 0);
       pausedAt = EG.mobile.now();
       timeText.textContent = 'Пауза';
       function next() {
@@ -389,6 +392,7 @@
     /* ---------- конец игры ---------- */
     function end(reason) {
       if (st.over) return;
+      window.scrollTo(0, 0);
       st.over = true;
       EG.mobile.finish();
       keyHandler = null;

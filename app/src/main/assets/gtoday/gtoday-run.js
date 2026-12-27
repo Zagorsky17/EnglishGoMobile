@@ -87,6 +87,7 @@
     document.addEventListener('keydown', onKey);
 
     function next() {
+      window.scrollTo(0, 0);
       keyHandler = null;
       foot.replaceChildren();
       if (pos >= queue.length) return finish();
