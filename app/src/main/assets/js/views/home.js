@@ -34,7 +34,7 @@
     var dayCard = h('section', { class: 'card hero' },
       EG.ui.ring(pct, t.xp + ' XP', 'из ' + goal),
       h('div', { class: 'hero-text' },
-        h('h2', null, pct >= 100 ? 'Цель на сегодня выполнена 🎉' : 'Сегодняшний прогресс'),
+        h('h2', null, pct >= 100 ? 'Цель выполнена 🎉' : 'Цель на сегодня'),
         h('p', { class: 'muted' }, pct >= 100 ? 'Можно остановиться — или закрепить результат разговорной практикой.' :
           'Осталось ' + (goal - t.xp) + ' XP. ' + (t.correct + t.wrong ? 'Ответов сегодня: ' + (t.correct + t.wrong) + '.' : 'Начните с короткой сессии.')),
         h('div', { class: 'row gap wrap' },
@@ -73,6 +73,11 @@
       })) : h('p', { class: 'muted' }, 'Всё пройдено! Возвращайтесь к повторению завтра.'));
 
     root.append(
+      h('header', { class: 'topbar' },
+        h('span', { class: 'brand' }, h('img', { src: 'assets/icon.svg', alt: '', width: 28, height: 28 }),
+          h('span', null, 'English', h('b', null, 'Go'))),
+        h('a', { class: 'icon-btn', href: '#/favorites', 'aria-label': 'Избранное' }, icon('star')),
+        h('a', { class: 'icon-btn', href: '#/settings', 'aria-label': 'Настройки' }, icon('settings'))),
       EG.ui.pageHead(greeting()),
       dayCard, tiles,
       h('div', { class: 'grid-2' }, recCard, levelCard));

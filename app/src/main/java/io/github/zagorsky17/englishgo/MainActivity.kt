@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.content.Intent
 import android.content.res.Configuration
+import android.graphics.Color
 import androidx.core.graphics.toColorInt
 import android.net.Uri
 import android.os.Bundle
@@ -14,6 +15,7 @@ import android.widget.TextView
 import android.widget.FrameLayout
 import androidx.core.view.WindowCompat
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.addCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -43,13 +45,18 @@ class MainActivity : ComponentActivity() {
     private val save = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { file(it) }
     private val open = registerForActivityResult(ActivityResultContracts.OpenDocument()) { file(it) }
     private var consentDialog: AlertDialog? = null
+    private var darkTheme: Boolean? = null
     private var foreground = false
     private var pauseCount = 0
     private var restarted = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // AndroidX повторно выбирает цвет значков при каждом повороте.
+        val bars = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) {
+            darkTheme ?: it.configuration.isNightModeActive
+        }
+        enableEdgeToEdge(bars, bars)
         if (android.os.Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
         onBackPressedDispatcher.addCallback(this) {
             val view = page
@@ -239,6 +246,7 @@ class MainActivity : ComponentActivity() {
             }
             "theme" -> {
                 val light = cmd.getBoolean("light")
+                darkTheme = !light
                 val bars = WindowCompat.getInsetsController(window, requireNotNull(page))
                 bars.isAppearanceLightStatusBars = light
                 bars.isAppearanceLightNavigationBars = light

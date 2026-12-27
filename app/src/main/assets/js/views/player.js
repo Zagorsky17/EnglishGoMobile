@@ -145,6 +145,8 @@
     function canConf(ex) { return !!(ex.item && !ex.noSrs && !NO_CONF[ex.type]); }
 
     function next() {
+      if (!stage.isConnected) return;
+      window.scrollTo(0, 0);
       clearTimers();
       EG.ui.stopSpeech();
       locked = false;
@@ -292,13 +294,13 @@
     }
 
     function typedInput(ex, check, placeholder) {
-      var input = h('input', { type: 'text', class: 'input big', placeholder: placeholder || 'Ваш ответ по-английски…', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', 'data-autofocus': true, lang: 'en' });
+      var input = h('input', { type: 'text', class: 'input big', placeholder: placeholder || 'Ваш ответ по-английски…', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', 'data-autofocus': ex.type !== 'turn', lang: 'en' });
       var hintLevel = 0;
       var hintEl = h('p', { class: 'hint muted' });
       function submit() {
         if (locked) return;
         var v = input.value.trim();
-        if (!v) { input.focus(); input.classList.add('shake'); setTimeout(function () { input.classList.remove('shake'); }, 400); return; }
+        if (!v) { if (ex.type !== 'turn') input.focus(); input.classList.add('shake'); setTimeout(function () { input.classList.remove('shake'); }, 400); return; }
         input.disabled = true;
         check(v);
       }
@@ -362,7 +364,7 @@
           (opts.addOnIntro === false ? Promise.resolve() : EG.srs.addItems([it.id])).then(advance);
         } }, 'Понятно', icon('arrow'));
         keyHandler = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); btn.click(); } };
-        setTimeout(function () { btn.focus(); }, 30);
+        setTimeout(function () { btn.focus({ preventScroll: true }); }, 30);
         return h('div', null,
           h('div', { class: 'ex-label' }, icon('star'), 'Новое выражение'),
           h('div', { class: 'badges' }, EG.ui.levelBadge(it.level), h('span', { class: 'badge' }, EG.ui.TYPES[it.type] || it.type), EG.ui.registerBadge(it.register)),
@@ -655,7 +657,7 @@
         foot.replaceChildren();
         counter.textContent = '';
         var first = stage.querySelector('.btn');
-        if (first) first.focus();
+        if (first) first.focus({ preventScroll: true });
       });
     }
 

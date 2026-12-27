@@ -47,6 +47,7 @@
       body);
 
     function showReading() {
+      window.scrollTo(0, 0);
       keyHandler = null;
       var lines = st.lines.map(function (l) { return lineBubble(l, l.who === rightWho ? 'right' : 'left', isChat); });
       var all = false;
@@ -106,6 +107,7 @@
           h('p', { class: 'big-ru' }, q.q),
           h('div', { class: 'options' }, btns),
           foot));
+        body.scrollIntoView({ block: 'start' });
       }
       if (idx === st.questions.length) finish(right); else renderQ();
     }
@@ -126,6 +128,7 @@
           h('div', { class: 'row gap wrap center' },
             h('button', { class: 'btn ghost', onclick: showReading }, 'Перечитать'),
             next ? h('a', { class: 'btn primary', href: '#/story/' + next.id }, 'Следующий: ' + next.title) : h('a', { class: 'btn primary', href: '#/dialogues/read' }, 'Все диалоги'))));
+        body.scrollIntoView({ block: 'start' });
       });
     }
 

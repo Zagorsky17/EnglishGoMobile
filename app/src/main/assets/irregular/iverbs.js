@@ -238,6 +238,7 @@
     function focusLater(el) { setTimeout(function () { try { el.focus({ preventScroll: true }); } catch (e) { /* нет фокуса */ } }, 30); }
 
     function next() {
+      window.scrollTo(0, 0);
       keyHandler = null;
       foot.replaceChildren();
       if (pos >= queue.length) return finish();

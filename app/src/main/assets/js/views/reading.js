@@ -243,6 +243,7 @@
     var body = h('div', { class: 'reading-body' });
 
     function showReading() {
+      window.scrollTo(0, 0);
       keyHandler = null;
       tokenSpans = [];
       var article = isDialogue ? renderDialogue() : h('article', { class: 'card reading-text' },
@@ -368,7 +369,7 @@
           qRu,
           h('div', { class: 'options en' }, btns),
           foot));
-        window.scrollTo(0, 0);
+        body.scrollIntoView({ block: 'start' });
       }
       if (idx === t.questions.length) finish(right, translated); else renderQ();
     }
@@ -424,7 +425,7 @@
               isDialogue ? 'Ответить своими словами' : 'Прочитать диалог по теме', icon('arrow')) : null,
             next ? h('a', { class: 'btn ' + (t.practice ? 'ghost' : 'primary'), href: K.href + next.id }, K.nextLabel + next.title)
               : h('a', { class: 'btn ' + (t.practice ? 'ghost' : 'primary'), href: K.back }, K.allLabel))));
-        window.scrollTo(0, 0);
+        body.scrollIntoView({ block: 'start' });
       }).catch(function (e) { console.error(e); });
     }
 
