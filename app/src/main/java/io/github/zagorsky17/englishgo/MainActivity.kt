@@ -157,6 +157,7 @@ class MainActivity : ComponentActivity() {
                     val cmd = JSONObject(raw)
                     id = cmd.getInt("id")
                     when (cmd.getString("op")) {
+                        "appVersion" -> reply(JSONObject.quote(BuildConfig.VERSION_NAME))
                         "read" -> reply(store.read(cmd.getString("section"), cmd.optBoolean("recent")))
                         "batch", "replace", "undo" -> {
                             if (cmd.getString("op") != "batch") {
