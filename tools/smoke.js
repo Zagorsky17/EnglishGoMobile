@@ -1,7 +1,12 @@
 // Запуск через tools/webview.mjs на эмуляторе с отдельным тестовым профилем.
 (async function () {
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
-  const go = async route => { EG.router.go(route); await wait(300); };
+  const go = async route => {
+    EG.router.go(route);
+    await wait(300);
+    // Дождаться очереди SQLite перед следующей сменой экрана на медленном эмуляторе.
+    await EG.db.getAll('settings');
+  };
   document.querySelector('.modal .primary')?.click();
   await wait(300);
   const routes = EG.router.ROUTES.filter(r => r.nav).map(r => r.path).concat([
@@ -61,9 +66,16 @@
         errors.push('Не видна версия приложения в настройках');
       if (route === 'grammar' && !view.querySelector('.gr-test a[href="#/grammar/tense-test"]'))
         errors.push('Нет входа в тест по временам');
-      if (route === 'grammar/tense-test' && (view.querySelectorAll('.option').length !== 4 ||
-          !view.querySelector('.gr-q mark') || document.querySelector('#bottom-nav').offsetHeight))
-        errors.push('Не удалось открыть задание на определение времени');
+      if (route === 'grammar/tense-test') {
+        const hint = view.querySelector('.gr-card details');
+        if (!hint || hint.open || !view.querySelector('.gr-q mark') || document.querySelector('#bottom-nav').offsetHeight)
+          throw Error('Не удалось открыть задание со свёрнутой подсказкой');
+        hint.querySelector('summary').click();
+        if (!hint.open || !hint.querySelector('.gr-ex-ru') || !hint.querySelector('mark') ||
+            EG.tenses.data.list.some(t => hint.innerText.includes(t.name)) ||
+            view.querySelectorAll('.gr-card .option:enabled').length !== 4 || view.querySelector('.gr-fb'))
+          errors.push('Проверьте подсказку и доступность вариантов ответа');
+      }
       if (route === 'vocab') {
         const label = view.querySelector('.ring-label').getBoundingClientRect();
         const stats = view.querySelector('.finish-nums').getBoundingClientRect();
