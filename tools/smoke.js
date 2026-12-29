@@ -71,6 +71,10 @@
         if (!hint || hint.open || !view.querySelector('.gr-q mark') || document.querySelector('#bottom-nav').offsetHeight)
           throw Error('Не удалось открыть задание со свёрнутой подсказкой');
         hint.querySelector('summary').click();
+        const line = hint.querySelector('.tt-tl svg[role="img"]');
+        if (!line?.getBoundingClientRect().width || !line.querySelector('.tt-now') ||
+            !hint.querySelector('.tt-tl figcaption')?.textContent || hint.scrollWidth > hint.clientWidth + 1)
+          errors.push('Проверьте шкалу времени в подсказке');
         if (!hint.open || !hint.querySelector('.gr-ex-ru') || !hint.querySelector('mark') ||
             EG.tenses.data.list.some(t => hint.innerText.includes(t.name)) ||
             view.querySelectorAll('.gr-card .option:enabled').length !== 4 || view.querySelector('.gr-fb'))
