@@ -33,6 +33,16 @@
         errors.push('Нет кнопки для всех слов A1');
       if (route === 'vocab/all/A1' && !view.querySelector('.player-top a[href="#/vocab/level/A1"]'))
         errors.push('Нет возврата на уровень A1');
+      if (route.startsWith('vocab/all')) {
+        const previous = EG.storage.get('wordDirection');
+        for (const dir of ['ru-en', 'en-ru', 'mix', previous]) {
+          view.querySelector('.word-direction input[value="' + dir + '"]').click();
+          const from = view.querySelector('.word-prompt span[lang]').lang;
+          const to = view.querySelector('.opt-text').lang;
+          if ((dir !== 'mix' && from + '-' + to !== dir) || EG.storage.get('wordDirection') !== dir)
+            errors.push(route + ' — направление перевода ' + dir);
+        }
+      }
       if (content.length < 8 || /Что-то пошло не так|не найден|не удалось сохранить/i.test(content))
         errors.push(route + ' — ' + content.slice(0, 120));
       if (document.documentElement.scrollWidth > innerWidth + 1) errors.push(route + ' — ширина');
@@ -49,7 +59,7 @@
         if (!question || question.top < 0 || question.top >= innerHeight)
           errors.push(route + ' — начало задания вне экрана');
       }
-      for (const el of view.querySelectorAll('.option, .icon-btn, .back-link, .pass-toggle, .type-input, .toggle')) {
+      for (const el of view.querySelectorAll('.option, .icon-btn, .back-link, .pass-toggle, .type-input, .toggle, .word-direction label')) {
         if (el.offsetWidth && (el.offsetWidth < 48 || el.offsetHeight < 48))
           errors.push(route + ' — малая область нажатия ' + el.className);
       }
