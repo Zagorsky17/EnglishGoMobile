@@ -279,9 +279,8 @@
       if (!node || !node.reply || busy) return;
       input.blur();
       if (!quick.classList.contains('hidden')) { quick.classList.add('hidden'); return; }
-      usedHint = true;
       quick.replaceChildren.apply(quick, EG.dialogue.hintOptions(node.reply).map(function (o) {
-        return h('button', { class: 'quick', type: 'button', onclick: function () { input.value = o.t; quick.classList.add('hidden'); send(); } }, o.t);
+        return h('button', { class: 'quick', type: 'button', onclick: function () { usedHint = true; input.value = o.t; quick.classList.add('hidden'); send(); } }, o.t);
       }));
       quick.classList.remove('hidden');
     }
@@ -300,6 +299,11 @@
       input.value = ''; input.style.height = 'auto';
       quick.classList.add('hidden'); emojiPanel.classList.add('hidden');
 
+      var next = EG.chat.nextNode(node, text);
+      var retry = !ev.correct && next === node.next;
+      if (next !== node.next) {
+        ev = { verdict: 'miss', correct: false, message: 'Собеседник понял ваш отказ. В этом задании нужно было согласиться.' };
+      }
       var m = { from: 'me', text: text, ts: Date.now(), ep: ep.id, node: rec.nodeId,
         ev: { verdict: ev.verdict, correct: !!ev.correct, partial: !!ev.partial, naturalness: ev.naturalness || 0, note: ev.note || '', message: ev.message || '' } };
       rec.messages.push(m);
@@ -308,7 +312,6 @@
 
       var turnScore = ev.correct ? Math.max(60, ev.naturalness) : ev.partial ? 30 : 0;
       if (usedHint) turnScore = Math.round(turnScore * 0.7);
-      var isMiss = ev.verdict === 'miss' && misses < 2;
 
       EG.progress.recordAnswer({
         itemId: 'chat:' + ep.id + ':' + rec.nodeId, type: 'chat', correct: !!ev.correct, partial: !!ev.partial,
@@ -317,7 +320,7 @@
       });
       usedHint = false;
 
-      if (instant || isMiss) {
+      if (instant || retry) {
         msgs.appendChild(h('div', { class: 'chat-fb' }, EG.player.turnFeedback(node.reply, m.ev, { ms: ms, user: text })));
         scroll();
       } else if (ev.verdict !== 'great' && ev.verdict !== 'good' && !EG.storage.get('chatHintShown')) {
@@ -325,21 +328,23 @@
         EG.ui.toast('Нажмите на значок у своего сообщения, чтобы увидеть разбор', '');
       }
 
-      if (isMiss) {
+      if (retry) {
         // собеседник не понял — переспрашивает, ход повторяется
         misses++;
         var confused = { from: 'them', text: contact.confused[Math.floor(Math.random() * contact.confused.length)], ru: 'Собеседник не понял ваш ответ — попробуйте иначе.', ts: Date.now(), system: true };
         rec.messages.push(confused);
         save();
         busy = true; setComposer(false);
-        playThem([confused], function () { busy = false; setComposer(true); });
+        playThem([confused], function () {
+          busy = false;
+          setComposer(true);
+          if (misses >= 2) toggleQuick();
+        });
         return;
       }
       misses = 0;
       rec.turns += 1;
       rec.scoreSum += turnScore;
-      var next = EG.chat.nextNode(node, text);
-      save();
       enterNode(next);
     }
 
