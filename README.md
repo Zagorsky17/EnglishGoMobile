@@ -7,8 +7,8 @@
 Занятия без интернета, регистрации и рекламы.</p>
 
 <p align="center">
-  <a href="https://github.com/Zagorsky17/EnglishGoMobile/releases/download/v1.4.4/EnglishGo-v1.4.4.apk"><strong>Скачать APK 1.4.4</strong></a>
-  · <a href="https://github.com/Zagorsky17/EnglishGoMobile/releases/download/v1.4.4/EnglishGo-v1.4.4.apk.sha256">SHA-256</a>
+  <a href="https://github.com/Zagorsky17/EnglishGoMobile/releases/download/v1.4.5/EnglishGo-v1.4.5.apk"><strong>Скачать APK 1.4.5</strong></a>
+  · <a href="https://github.com/Zagorsky17/EnglishGoMobile/releases/download/v1.4.5/EnglishGo-v1.4.5.apk.sha256">SHA-256</a>
   · <a href="docs/guide.md">Установка</a>
   · <a href="docs/guide.md#озвучка-без-интернета">Озвучка</a>
   · <a href="docs/guide.md#перенос-из-браузерного-englishgo">Перенос прогресса</a>
@@ -37,7 +37,9 @@
   <img src="docs/screens/chat.png" alt="Учебная переписка с экранной клавиатурой" width="30%">
 </p>
 
-## Обновление до 1.4.4
+## Обновление до 1.4.5
+
+В [разговоре с таксистом](docs/screens/taxi.png) водитель сразу отвечает на вопрос об оплате картой, затем уточняет маршрут. В магазине у обмена и возврата разные концовки. Если в чате собеседник дважды не понял ответ, появляются варианты реплик.
 
 В разделе «Словарный запас» выберите [направление перевода](docs/screens/word-level.png) для занятия «Учить все слова». Доступны «RU → EN», «EN → RU» и «Вперемешку». Выбор сохраняется для всего словаря, уровней и блоков. Направление можно изменить над карточкой без сброса прогресса.
 
@@ -53,7 +55,7 @@
 
 ## Первое занятие
 
-1. Откройте [подписанный APK](https://github.com/Zagorsky17/EnglishGoMobile/releases/download/v1.4.4/EnglishGo-v1.4.4.apk) на устройстве, установите EnglishGo и выберите уровень.
+1. Откройте [подписанный APK](https://github.com/Zagorsky17/EnglishGoMobile/releases/download/v1.4.5/EnglishGo-v1.4.5.apk) на устройстве, установите EnglishGo и выберите уровень.
 2. Для аудирования выберите в настройках английский голос с пометкой «офлайн». Если на устройстве его нет, [установите голосовые данные](docs/guide.md#озвучка-без-интернета) через системный синтезатор. Сетевые голоса, включая доступные в синтезаторе Google, включаются отдельно с вашего согласия.
 3. Откройте «Учить сегодня». Приложение сохранит ответы и позицию в занятии. Перед обновлением или сменой устройства откройте «Настройки» → «Экспорт прогресса» и сохраните JSON в безопасном месте. **Копия содержит личные данные и не защищена паролем.**
 
