@@ -9,8 +9,8 @@ android {
         applicationId = "io.github.zagorsky17.englishgo"
         minSdk = 30
         targetSdk = 37
-        versionCode = 14
-        versionName = "1.4.5"
+        versionCode = 15
+        versionName = "1.5.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures { buildConfig = true }

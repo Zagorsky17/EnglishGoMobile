@@ -8,6 +8,7 @@ info=$("$aapt" dump badging "$1")
 permissions=$("$aapt" dump permissions "$1")
 [[ $info == "package: name='$pkg' "* && $info != *application-debuggable* &&
    $permissions == "package: $pkg
+uses-permission: name='android.permission.RECORD_AUDIO'
 permission: $own
 uses-permission: name='$own'" ]] || {
     echo 'Изменились пакет, разрешения или режим отладки. Проверьте манифест APK.' >&2
