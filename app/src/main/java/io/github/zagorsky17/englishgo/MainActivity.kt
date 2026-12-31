@@ -40,6 +40,8 @@ class MainActivity : ComponentActivity() {
     private var transfer: CancellationSignal? = null
     private val store by lazy { Progress(applicationContext) }
     private val speech by lazy { Speech(applicationContext) }
+    private val recognition by lazy { Recognition(this) }
+    private val microphone = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
     private var fileReply: ((String?, String?) -> Unit)? = null
     private var exportText: String? = null
     private val save = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { file(it) }
@@ -120,6 +122,7 @@ class MainActivity : ComponentActivity() {
                 page = null
                 consentDialog?.cancel()
                 cancelFile()
+                recognition.cancel()
                 speech.stop()
                 (view.parent as? FrameLayout)?.removeView(view)
                 view.destroy()
@@ -179,7 +182,7 @@ class MainActivity : ComponentActivity() {
                         else -> runOnUiThread {
                             if (page === view && !isDestroyed) {
                                 val op = cmd.getString("op")
-                                if (!active() && (op == "speak" || op == "open" || op == "voiceSettings" ||
+                                if (!active() && (op == "recognize" || op == "speak" || op == "open" || op == "voiceSettings" ||
                                     (op == "online" && cmd.optBoolean("enable")))) {
                                     reply(if (op == "speak") JSONObject.quote("cancel") else null)
                                 } else try { system(cmd, ::reply) }
@@ -218,6 +221,12 @@ class MainActivity : ComponentActivity() {
 
     private fun system(cmd: JSONObject, reply: (String?, String?) -> Unit) {
         when (cmd.getString("op")) {
+            "recognize" -> {
+                speech.stop()
+                recognition.start(cmd.optBoolean("install"), { microphone.launch(android.Manifest.permission.RECORD_AUDIO) }, reply)
+            }
+            "stopRecognition" -> { recognition.stop(); reply(null, null) }
+            "cancelRecognition" -> { recognition.cancel(); reply(null, null) }
             "voices" -> speech.list(if (cmd.has("engine")) cmd.getString("engine") else null) { reply(it.toString(), null) }
             "speak" -> speech.speak(cmd) { reply(JSONObject.quote(it), null) }
             "stop" -> { speech.stop(); reply(null, null) }
@@ -329,6 +338,7 @@ class MainActivity : ComponentActivity() {
         pauseCount++
         consentDialog?.cancel()
         page?.evaluateJavascript("window.EG?.mobile?.pause()", null)
+        recognition.pause()
         speech.stop()
         page?.onPause()
         super.onPause()
@@ -349,6 +359,7 @@ class MainActivity : ComponentActivity() {
         cancelFile()
         consentDialog?.dismiss()
         documents.shutdownNow()
+        recognition.cancel()
         speech.close()
         (page?.parent as? FrameLayout)?.removeAllViews()
         page?.destroy()

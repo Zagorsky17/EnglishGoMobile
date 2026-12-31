@@ -14,6 +14,8 @@
     'story/' + EG.data.stories[0].id, 'text/' + EG.data.texts[0].id,
     'convo/' + EG.data.convos[0].id, 'session/today', 'chat/jake',
     ...Object.keys(EG.games.byId).map(k => 'game/' + k), 'vocab/play/mix', 'vocab/play/type', 'vocab/all', 'vocab/level/A1', 'vocab/all/A1', 'vocab/unit/A1/1', 'vocab/all/A1/1',
+    'vocab/size', 'dialogues/practice', 'talk/s-pet-riddle', 'grammar/questions', 'speaking/A1/quick', 'speaking/A1/echo/s-coffee', 'speaking/A1/dialog/s-coffee',
+    'speaking/IT/dialog/s-it-bug', 'it/words', 'it/words/s-it-bug', 'talk/s-it-bug',
     'grammar/mix', 'grammar/tense-test', 'gtoday/start', 'iverbs/start', 'talk/' + EG.data.scenarios[0].id,
     'lesson/' + EG.data.lessons[0].id + '/start'
   ]);
@@ -33,7 +35,7 @@
         errors.push('Нет кнопки для всех слов A1');
       if (route === 'vocab/all/A1' && !view.querySelector('.player-top a[href="#/vocab/level/A1"]'))
         errors.push('Нет возврата на уровень A1');
-      if (route.startsWith('vocab/all')) {
+      if (route.startsWith('vocab/all') || route.startsWith('it/words')) {
         const previous = EG.storage.get('wordDirection');
         for (const dir of ['ru-en', 'en-ru', 'mix', previous]) {
           view.querySelector('.word-direction input[value="' + dir + '"]').click();
@@ -102,8 +104,8 @@
     const more = document.querySelector('[data-nav-more]');
     if (more.offsetWidth) {
       more.click();
-      await wait(250);
       const menu = document.querySelector('.sheet-inner');
+      await Promise.race([Promise.all(menu.getAnimations().map(anim => anim.finished)), wait(3000)]);
       const settings = menu.querySelector('[data-nav="settings"]');
       menu.scrollTop = menu.scrollHeight;
       if (!settings.offsetWidth || settings.getBoundingClientRect().bottom > more.parentNode.getBoundingClientRect().top + 1)

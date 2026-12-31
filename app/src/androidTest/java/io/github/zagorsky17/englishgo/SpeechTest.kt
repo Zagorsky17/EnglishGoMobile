@@ -1,5 +1,7 @@
 package io.github.zagorsky17.englishgo
 
+import android.os.Bundle
+import android.speech.SpeechRecognizer
 import android.speech.tts.Voice
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.*
@@ -9,6 +11,18 @@ import java.util.Locale
 
 @RunWith(AndroidJUnit4::class)
 class SpeechTest {
+    @Test fun emptySpeechUpdateKeepsLastDraftForConfirmation() {
+        fun result(vararg texts: String) = Bundle().apply {
+            putStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION, arrayListOf(*texts))
+        }
+        val draft = speechAlternatives(result(" Can I get a latte ", "can I get a latte", "Can I get a tea"), emptyList())
+        assertEquals(listOf("Can I get a latte", "Can I get a tea"), draft)
+        assertEquals(draft, speechAlternatives(result(" "), draft))
+        assertEquals(draft, speechAlternatives(null, draft))
+        assertEquals(listOf("A medium latte"), speechAlternatives(result("A medium latte"), draft))
+        assertTrue(speechAlternatives(null, emptyList()).isEmpty())
+    }
+
     private fun voice(name: String, network: Boolean = false) =
         Voice(name, Locale.US, Voice.QUALITY_NORMAL, Voice.LATENCY_NORMAL, network, emptySet())
 
